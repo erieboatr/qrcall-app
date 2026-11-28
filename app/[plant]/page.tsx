@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { DEMO_PLANT_ID, getPlant } from '@/lib/plants'
+import { plantIconHref, plantShortName } from '@/lib/plant-icons'
 import { pageMetadata } from '@/lib/site'
 
 export const instant = false
@@ -15,11 +16,17 @@ export async function generateMetadata({ params }: PlantRouteProps): Promise<Met
   if (!record) {
     return { title: 'Plant not found' }
   }
-  return pageMetadata({
-    title: record.name,
-    description: `QRcall service alerts for ${record.name}. Open the live status board or sign technicians up for on-duty SMS alerts.`,
-    path: `/${record.id}`,
-  })
+  return {
+    ...pageMetadata({
+      title: record.name,
+      description: `QRcall service alerts for ${record.name}. Open the live status board or sign technicians up for on-duty SMS alerts.`,
+      path: `/${record.id}`,
+    }),
+    // Home Screen app for this plant: its own name, start page and (if it has one) logo icon.
+    manifest: `/${encodeURIComponent(record.id)}/manifest.webmanifest`,
+    icons: { apple: [{ url: plantIconHref(record, '180.png'), sizes: '180x180', type: 'image/png' }] },
+    appleWebApp: { capable: true, title: plantShortName(record), statusBarStyle: 'default' },
+  }
 }
 
 export default async function PlantPage({ params }: PlantRouteProps) {

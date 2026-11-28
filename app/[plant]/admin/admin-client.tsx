@@ -3,6 +3,7 @@
 import { Suspense, useState, useEffect } from "react"
 import { useParams } from "next/navigation"
 import { createClient } from "@supabase/supabase-js"
+import { PlantLogoUpload } from "@/components/plant-logo-upload"
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -405,6 +406,15 @@ function PlantAdmin() {
             </div>
           )}
         </div>
+
+        <PlantLogoUpload
+          plantId={plantId}
+          logoUrl={logoUrl}
+          hasLogo={logoUrl !== "/logo.png"}
+          secret={pinSecret}
+          onSecretChange={setPinSecret}
+          onChanged={(url) => setLogoUrl(url || "/logo.png")}
+        />
 
         <div className="mb-8 border rounded-lg p-4 space-y-3">
           <h2 className="font-semibold">Technician PINs</h2>
