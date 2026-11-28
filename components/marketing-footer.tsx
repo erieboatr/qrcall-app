@@ -14,6 +14,9 @@ export function MarketingFooter() {
           <Link href="/contact" className="hover:underline">
             Contact
           </Link>
+          <Link href="/install" className="hover:underline">
+            Put QRcall on your phone
+          </Link>
           <Link href="/privacy" className="hover:underline">
             Privacy Policy
           </Link>
