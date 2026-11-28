@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@supabase/supabase-js'
-import { decideSignup } from '@/lib/tech-signup'
+import { joinPlant, supabaseJoinDb } from '@/lib/tech-join'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -45,61 +45,21 @@ export default function SignupForm({ plantId }: { plantId: string }) {
   
     setLoading(true)
   
-    // Check if this phone already exists
-    const { data: existing } = await supabase
-      .from('technicians')
-      .select('id, plant_id')
-      .eq('phone', phone)
-      .maybeSingle()
-  
-    const decision = decideSignup(existing, plantId)
+    // Add (or refresh) this technician at this plant. A number already at a
+    // different plant is refused unless the owner approved it for more than
+    // one plant; then it gets its own row here and the other plant is untouched.
+    const result = await joinPlant(supabaseJoinDb(supabase), {
+      name,
+      phone,
+      plantId,
+      language,
+      smsConsent: true,
+    })
 
-    if (decision.action === 'other-plant') {
-      // A phone number can belong to one plant only. Say so instead of
-      // pretending it worked (and do not touch the other plant's technician).
+    if (!result.ok) {
       setLoading(false)
-      setError(
-        'This mobile number is already signed up at a different plant. A number can be at only one plant. Use a different mobile number, or ask your plant admin to move you.'
-      )
+      setError(result.message)
       return
-    }
-
-    if (decision.action === 'update' || decision.action === 'adopt') {
-      // Phone already exists at this plant (or had no plant yet): update name/language/consent
-      const { error: updateError } = await supabase
-        .from('technicians')
-        .update({
-          name,
-          language,
-          sms_consent: true,
-          active: true,
-          ...(decision.action === 'adopt' ? { plant_id: plantId } : {}),
-        })
-        .eq('id', decision.id)
-
-      if (updateError) {
-        setLoading(false)
-        setError(updateError.message)
-        return
-      }
-    } else {
-      // New technician — insert with the plant from the signup link
-      const { error: insertError } = await supabase
-        .from('technicians')
-        .insert({
-          name,
-          phone,
-          language,
-          plant_id: plantId,
-          active: true,
-          sms_consent: true,
-        })
-
-      if (insertError) {
-        setLoading(false)
-        setError(insertError.message)
-        return
-      }
     }
 
     // Send confirmation SMS

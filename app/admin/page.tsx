@@ -3,6 +3,8 @@
 import { Suspense, useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { joinPlant, supabaseJoinDb } from '@/lib/tech-join'
+import MultiPlantPhones from '@/components/multi-plant-phones'
 
 const ADMIN_PASSWORD = 'MyPlant2026' // change to your password
 
@@ -64,8 +66,16 @@ function AdminContent() {
 
   async function addTechnician(e: React.FormEvent) {
     e.preventDefault()
-    const { error } = await supabase.from('technicians').insert({ name: techName, phone: techPhone, active: true, plant_id: plant })
-    setMessage(error ? error.message : 'Technician added')
+    // Same one-plant rule as tech signup, including the owner's multi-plant list.
+    const result = await joinPlant(supabaseJoinDb(supabase), {
+      name: techName,
+      phone: techPhone,
+      plantId: plant,
+      addOnly: true,
+    })
+    if (!result.ok) setMessage(result.message)
+    else if (result.multiPlant) setMessage('Technician added (this number is approved for more than one plant).')
+    else setMessage('Technician added')
     setTechName('')
     setTechPhone('')
     loadTechs()
@@ -148,6 +158,8 @@ function AdminContent() {
         <input className="w-full border p-2" placeholder="Phone" value={plantPhone} onChange={e => setPlantPhone(e.target.value)} />
         <button className="bg-blue-600 text-white px-4 py-2 rounded">Add Plant</button>
       </form>
+
+      <MultiPlantPhones />
 
       <div className="border p-4 rounded">
         <h2 className="font-semibold mb-2">Current Technicians — {plant}</h2>
