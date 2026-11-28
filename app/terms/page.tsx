@@ -23,7 +23,11 @@ export default function TermsPage() {
           <a href="mailto:sales@qrcall.app" className="text-red-700 underline">
             sales@qrcall.app
           </a>{' '}
-          or +1 (216) 200-3264. Wireless carriers are not liable for delayed or undelivered
+          or{' '}
+          <a href="tel:+14405772255" className="text-red-700 underline">
+            (440) 577-2255
+          </a>
+          . Wireless carriers are not liable for delayed or undelivered
           messages. Participation in this program is subject to our{' '}
           <Link href="/privacy" className="text-red-700 underline">
             Privacy Policy
