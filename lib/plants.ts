@@ -7,6 +7,9 @@ export type PlantRecord = {
   logo_url: string | null
 }
 
+/** The public customer demo plant. `/demo` is an alias that lands here. */
+export const DEMO_PLANT_ID = 'QRcall'
+
 const DEMO_PLANT: PlantRecord = {
   id: 'demo',
   name: 'Demo',
@@ -34,8 +37,9 @@ function toRecord(row: PlantRow): PlantRecord {
 /**
  * Resolve a plant portal slug.
  * Real plants come from the `plants` table (matched case-insensitively; callers
- * should redirect to the canonical id). `/demo` stays available as the public
- * demo even when that slug is not a database row. Unknown slugs return null.
+ * should redirect to the canonical id). `/demo` is an alias for the QRcall demo
+ * plant, so old demo links land on the real demo instead of a ghost plant with no
+ * data. Unknown slugs return null.
  */
 export const getPlant = cache(async (slug: string): Promise<PlantRecord | null> => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -60,6 +64,9 @@ export const getPlant = cache(async (slug: string): Promise<PlantRecord | null> 
     rows.find((row) => row.id.toLowerCase() === slug.toLowerCase())
 
   if (match) return toRecord(match)
-  if (slug.toLowerCase() === 'demo') return DEMO_PLANT
+  if (slug.toLowerCase() === 'demo') {
+    const demo = await getPlant(DEMO_PLANT_ID)
+    return demo ?? DEMO_PLANT
+  }
   return null
 })

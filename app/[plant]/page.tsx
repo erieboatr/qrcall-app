@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
-import { getPlant } from '@/lib/plants'
+import { DEMO_PLANT_ID, getPlant } from '@/lib/plants'
 import { pageMetadata } from '@/lib/site'
 
 export const instant = false
@@ -29,6 +29,10 @@ export default async function PlantPage({ params }: PlantRouteProps) {
   if (record.id !== plant) redirect(`/${record.id}`)
 
   const logo = record.logo_url || '/logo.png'
+  // Only the demo plant offers a ready-made call form, so a prospect can try the
+  // operator side. Real plants (like ppi) reach the call form from machine QR codes only.
+  const isDemo = record.id === DEMO_PLANT_ID
+  const demoCallHref = `/call?plant=${encodeURIComponent(record.id)}&equip=${encodeURIComponent('Demo Boiler #1')}&loc=${encodeURIComponent('Mechanical Room')}`
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
@@ -38,6 +42,14 @@ export default async function PlantPage({ params }: PlantRouteProps) {
         <p className="mb-8 text-gray-600">QRcall Service Alerts</p>
 
         <div className="space-y-3">
+          {isDemo && (
+            <a
+              href={demoCallHref}
+              className="block w-full rounded-lg bg-red-600 py-3 font-semibold text-white hover:bg-red-700"
+            >
+              Try a Demo Service Call
+            </a>
+          )}
           <a
             href={`/board?plant=${encodeURIComponent(record.id)}`}
             className="block w-full rounded-lg bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700"

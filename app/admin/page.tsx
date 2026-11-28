@@ -52,7 +52,7 @@ function AdminContent() {
   }, [authed])
 
   async function loadTechs() {
-    const { data } = await supabase.from('technicians').select('id, name, phone').order('name')
+    const { data } = await supabase.from('technicians').select('id, name, phone').eq('plant_id', plant).order('name')
     if (data) setTechs(data)
   }
 
@@ -64,7 +64,7 @@ function AdminContent() {
 
   async function addTechnician(e: React.FormEvent) {
     e.preventDefault()
-    const { error } = await supabase.from('technicians').insert({ name: techName, phone: techPhone, active: true })
+    const { error } = await supabase.from('technicians').insert({ name: techName, phone: techPhone, active: true, plant_id: plant })
     setMessage(error ? error.message : 'Technician added')
     setTechName('')
     setTechPhone('')
@@ -150,7 +150,7 @@ function AdminContent() {
       </form>
 
       <div className="border p-4 rounded">
-        <h2 className="font-semibold mb-2">Current Technicians</h2>
+        <h2 className="font-semibold mb-2">Current Technicians — {plant}</h2>
         {techs.length === 0 && <p className="text-sm text-gray-500">None yet.</p>}
         <ul className="space-y-2">
           {techs.map(t => (
@@ -164,6 +164,7 @@ function AdminContent() {
 
       <form onSubmit={addTechnician} className="space-y-2 border p-4 rounded">
         <h2 className="font-semibold">Add Technician</h2>
+        <p className="text-xs text-gray-500">Will be added to plant: {plant}</p>
         <input className="w-full border p-2" placeholder="Name" value={techName} onChange={e => setTechName(e.target.value)} required />
         <input className="w-full border p-2" placeholder="Phone (+1...)" value={techPhone} onChange={e => setTechPhone(e.target.value)} required />
         <button className="bg-blue-600 text-white px-4 py-2 rounded">Add Technician</button>
