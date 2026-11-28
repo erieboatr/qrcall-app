@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@supabase/supabase-js'
+import { decideSignup } from '@/lib/tech-signup'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -51,8 +52,20 @@ export default function SignupForm({ plantId }: { plantId: string }) {
       .eq('phone', phone)
       .maybeSingle()
   
-    if (existing) {
-      // Phone already exists — update name/language/consent but keep their current plant
+    const decision = decideSignup(existing, plantId)
+
+    if (decision.action === 'other-plant') {
+      // A phone number can belong to one plant only. Say so instead of
+      // pretending it worked (and do not touch the other plant's technician).
+      setLoading(false)
+      setError(
+        'This mobile number is already signed up at a different plant. A number can be at only one plant. Use a different mobile number, or ask your plant admin to move you.'
+      )
+      return
+    }
+
+    if (decision.action === 'update' || decision.action === 'adopt') {
+      // Phone already exists at this plant (or had no plant yet): update name/language/consent
       const { error: updateError } = await supabase
         .from('technicians')
         .update({
@@ -60,9 +73,10 @@ export default function SignupForm({ plantId }: { plantId: string }) {
           language,
           sms_consent: true,
           active: true,
+          ...(decision.action === 'adopt' ? { plant_id: plantId } : {}),
         })
-        .eq('id', existing.id)
-  
+        .eq('id', decision.id)
+
       if (updateError) {
         setLoading(false)
         setError(updateError.message)
@@ -80,14 +94,14 @@ export default function SignupForm({ plantId }: { plantId: string }) {
           active: true,
           sms_consent: true,
         })
-  
+
       if (insertError) {
         setLoading(false)
         setError(insertError.message)
         return
       }
     }
-  
+
     // Send confirmation SMS
     try {
       await fetch("https://slrxmogriwsnbondquwq.supabase.co/functions/v1/send-signup-confirmation", {
