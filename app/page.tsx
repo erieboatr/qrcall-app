@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { HowToVideo } from '@/components/how-to-video'
 import { MarketingShell } from '@/components/marketing-shell'
 import { StatusBoardPreview } from '@/components/status-board-preview'
 import { DEFAULT_DESCRIPTION, HOME_TITLE, pageMetadata } from '@/lib/site'
@@ -48,30 +49,64 @@ export default function HomePage() {
             <Link href="/tech-signup" className="font-medium text-red-700 underline">
               Join SMS alerts
             </Link>
+            {' · '}
+            <a href="#how-it-works" className="font-medium text-red-700 underline">
+              Watch how it works
+            </a>
           </p>
         </div>
         <StatusBoardPreview />
       </section>
 
-      <section className="bg-gray-50 py-16">
+      <section id="how-it-works" className="bg-gray-50 py-16" aria-labelledby="how-it-works-heading">
+        <div className="mx-auto max-w-5xl px-4">
+          <h2 id="how-it-works-heading" className="mb-4 text-center text-3xl font-bold">
+            See how it works
+          </h2>
+          <p className="mx-auto mb-12 max-w-2xl text-center text-gray-600">
+            Two short videos: one for operators reporting a problem, and one for technicians
+            responding to an alert.
+          </p>
+          <div className="grid gap-8 md:grid-cols-2">
+            <HowToVideo
+              id="operator-howto"
+              title="For operators"
+              description="How to report a problem: scan the QR code on the machine, fill in the short form, and tap Submit Call. About 50 seconds."
+              src="/videos/operator.mp4"
+              poster="/videos/operator.jpg"
+              captions="/videos/operator.en.vtt"
+            />
+            <HowToVideo
+              id="technician-howto"
+              title="For technicians"
+              description="How to respond to an alert: read the text, walk to the machine, scan the same QR, sign in with your PIN, then tap Arrived or Completed. About a minute and a half."
+              src="/videos/technician.mp4"
+              poster="/videos/technician.jpg"
+              captions="/videos/technician.en.vtt"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16">
         <div className="mx-auto max-w-5xl px-4">
           <h2 className="mb-12 text-center text-3xl font-bold">Products & Services</h2>
           <div className="grid gap-8 md:grid-cols-3">
-            <div className="rounded-lg bg-white p-6 shadow">
+            <div className="rounded-lg border border-gray-200 bg-white p-6 shadow">
               <h3 className="mb-2 text-xl font-bold">QR Code Alerts</h3>
               <p>
                 Scan a code on any machine to open a pre-filled service call form. English &
                 Spanish supported.
               </p>
             </div>
-            <div className="rounded-lg bg-white p-6 shadow">
+            <div className="rounded-lg border border-gray-200 bg-white p-6 shadow">
               <h3 className="mb-2 text-xl font-bold">Live Status Board</h3>
               <p>
                 Color-coded board (Critical / High / Medium / Low) visible in the shop. Updates in
                 real time.
               </p>
             </div>
-            <div className="rounded-lg bg-white p-6 shadow">
+            <div className="rounded-lg border border-gray-200 bg-white p-6 shadow">
               <h3 className="mb-2 text-xl font-bold">On-Duty SMS Alerts</h3>
               <p>Only technicians scheduled on duty receive text messages. No more missed calls.</p>
             </div>
@@ -79,7 +114,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 py-16">
+      <section className="bg-gray-50 py-16">
         <h2 className="mb-8 text-center text-3xl font-bold">Contact Us</h2>
         <div className="space-y-2 text-center">
           <p>QRcall.app</p>
