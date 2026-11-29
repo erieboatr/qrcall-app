@@ -7,6 +7,7 @@ import { LanguageToggle } from '@/components/language-toggle'
 import { LoadingText } from '@/components/loading-text'
 import { useLang } from '@/lib/i18n/use-lang'
 import { PRIORITIES, valueLabel } from '@/lib/i18n'
+import { formatTechAlertText, isDemoPlant } from '@/lib/demo'
 
 type ExistingCall = {
   id?: string | null
@@ -26,6 +27,7 @@ function CallForm() {
   const urlEquip = searchParams.get('equip') || ''
   const urlLoc = searchParams.get('loc') || ''
   const urlKey = `${urlPlant}|${urlEquip}|${urlLoc}`
+  const demo = isDemoPlant(urlPlant)
   const { lang, t } = useLang()
   const [plant, setPlant] = useState(urlPlant)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
@@ -35,10 +37,14 @@ function CallForm() {
   const [priority, setPriority] = useState('Medium')
   const [description, setDescription] = useState('')
   const [submitter, setSubmitter] = useState('')
+  const [company, setCompany] = useState('')
+  const [visitorPhone, setVisitorPhone] = useState('')
+  const [consent, setConsent] = useState(false)
   const [photo, setPhoto] = useState<File | null>(null)
   const [honeypot, setHoneypot] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [alertText, setAlertText] = useState('')
   const [existingCall, setExistingCall] = useState<ExistingCall | null>(null)
   const devPreview = process.env.NODE_ENV === 'development' ? searchParams.get('preview') : null
 
@@ -47,6 +53,9 @@ function CallForm() {
     setPlant(urlPlant)
     setEquip(urlEquip)
     setLoc(urlLoc)
+    setSubmitted(false)
+    setExistingCall(null)
+    setAlertText('')
   }
 
   useEffect(() => {
@@ -59,7 +68,8 @@ function CallForm() {
       .then(({ data }) => {
         if (!ignore && data?.logo_url) setLogoUrl(data.logo_url)
       })
-    if (devPreview || !urlEquip) return () => { ignore = true }
+    // The demo plant always shows a fresh form so the next visitor can try it.
+    if (demo || devPreview || !urlEquip) return () => { ignore = true }
     supabase
       .from('service_calls')
       .select('id, equipment_name, location, priority, status, description, work_notes, submitter_name, photo_url')
@@ -73,7 +83,7 @@ function CallForm() {
         if (!ignore && data) setExistingCall(data)
       })
     return () => { ignore = true }
-  }, [urlPlant, urlEquip, devPreview])
+  }, [urlPlant, urlEquip, devPreview, demo])
 
   function isRateLimited() {
     const key = 'qrcall_last_submit'
@@ -84,24 +94,74 @@ function CallForm() {
     return false
   }
 
+  async function uploadPhoto(): Promise<string | null> {
+    if (!photo) return null
+    const fileName = `${Date.now()}-${photo.name}`
+    const { error: uploadError } = await supabase.storage.from('call-photos').upload(fileName, photo)
+    if (uploadError) {
+      console.error("Upload error:", uploadError)
+      alert(t('call.photoFailed', { message: uploadError.message }))
+      return null
+    }
+    const { data: urlData } = supabase.storage.from('call-photos').getPublicUrl(fileName)
+    return urlData.publicUrl
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (honeypot) return
+    if (visitorPhone.trim() && !consent) {
+      alert(t('call.consentRequired'))
+      return
+    }
     if (isRateLimited()) {
       alert(t('call.rateLimited'))
       return
     }
     setLoading(true)
-    let photoUrl = null
-    if (photo) {
-      const fileName = `${Date.now()}-${photo.name}`
-      const { error: uploadError } = await supabase.storage.from('call-photos').upload(fileName, photo)
-      if (uploadError) {
-        console.error("Upload error:", uploadError)
-        alert(t('call.photoFailed', { message: uploadError.message }))
-      } else {
-        const { data: urlData } = supabase.storage.from('call-photos').getPublicUrl(fileName)
-        photoUrl = urlData.publicUrl
+    const photoUrl = await uploadPhoto()
+
+    if (demo) {
+      try {
+        const response = await fetch('/api/demo/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            plantId: plant,
+            equipmentName: equip,
+            location: loc,
+            priority,
+            description,
+            submitterName: submitter,
+            company,
+            phone: visitorPhone,
+            consent,
+            language: lang,
+            photoUrl,
+            website: honeypot,
+          }),
+        })
+        const data = (await response.json().catch(() => ({}))) as { error?: string; alertText?: string }
+        setLoading(false)
+        if (!response.ok) {
+          alert(t('call.submitFailed', { message: data.error || String(response.status) }))
+          return
+        }
+        setAlertText(data.alertText || formatTechAlertText({
+          plantId: plant,
+          equipmentName: equip,
+          location: loc,
+          priority,
+          lead: consent && visitorPhone.trim()
+            ? { name: submitter, company, phone: visitorPhone.trim(), consented: true }
+            : null,
+        }))
+        setSubmitted(true)
+        return
+      } catch (error) {
+        setLoading(false)
+        alert(t('call.submitFailed', { message: error instanceof Error ? error.message : 'network' }))
+        return
       }
     }
 
@@ -142,6 +202,12 @@ function CallForm() {
     const backHref = devPreview === 'submitted'
       ? `/call?preview=open&plant=${encodeURIComponent(backPlant)}&equip=${encodeURIComponent(backEquip)}&loc=${encodeURIComponent(backLoc)}`
       : `/call?plant=${backPlant}&equip=${encodeURIComponent(backEquip)}&loc=${encodeURIComponent(backLoc)}`
+    const sample = alertText || formatTechAlertText({
+      plantId: plant,
+      equipmentName: backEquip,
+      location: backLoc,
+      priority,
+    })
     return (
       <div className="p-6 text-center">
         <div className="flex justify-end mb-2">
@@ -150,6 +216,13 @@ function CallForm() {
         <img src={logoUrl || '/logo.png'} alt={t('common.logoAlt')} className="h-12 mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-green-600">{t('call.successTitle')}</h1>
         <p className="mt-2">{t('call.successMsg')}</p>
+        {demo && (
+          <div className="mx-auto mt-4 max-w-md rounded border border-gray-200 bg-gray-50 p-4 text-left">
+            <p className="text-sm font-medium text-gray-700">{t('call.sampleSms')}</p>
+            <p className="mt-2 font-mono text-sm text-gray-900">{sample}</p>
+            <p className="mt-3 text-xs text-gray-600">{t('call.demoHint')}</p>
+          </div>
+        )}
         <p className="mt-4 text-sm text-gray-600">{t('call.returnHint')}</p>
         <div className="mt-6 space-y-3">
           <a href={backHref} className="block w-full bg-blue-600 text-white py-2 rounded font-medium">
@@ -185,6 +258,7 @@ function CallForm() {
         <LanguageToggle />
       </div>
       <h1 className="text-2xl font-bold mb-4">{t('call.title')}</h1>
+      {demo && <p className="mb-4 text-sm text-gray-600">{t('call.demoHint')}</p>}
       <form onSubmit={handleSubmit} className="space-y-4">
         <input
           type="text"
@@ -199,6 +273,32 @@ function CallForm() {
           <label className="block text-sm font-medium">{t('call.submitter')}</label>
           <input className="w-full border rounded p-2" value={submitter} onChange={(e) => setSubmitter(e.target.value)} required />
         </div>
+        {demo && (
+          <>
+            <div>
+              <label className="block text-sm font-medium">{t('call.company')}</label>
+              <input className="w-full border rounded p-2" value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium">{t('call.visitorPhone')}</label>
+              <input className="w-full border rounded p-2" type="tel" value={visitorPhone} onChange={(e) => setVisitorPhone(e.target.value)} autoComplete="tel" />
+            </div>
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              <span>
+                {t('call.consent')}{' '}
+                <a href="/privacy" className="text-red-700 underline">{t('call.privacy')}</a>
+                {' '}{t('call.consentAnd')}{' '}
+                <a href="/terms" className="text-red-700 underline">{t('call.terms')}</a>.
+              </span>
+            </label>
+          </>
+        )}
         <div>
           <label className="block text-sm font-medium">{t('call.equipment')}</label>
           <input className="w-full border rounded p-2" value={equip} onChange={(e) => setEquip(e.target.value)} required />

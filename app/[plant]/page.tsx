@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { DemoHome } from '@/components/demo-home'
 import { PlantHome } from '@/components/plant-home'
 import { DEMO_PLANT_ID, getPlant } from '@/lib/plants'
 import { plantIconHref, plantShortName } from '@/lib/plant-icons'
@@ -37,17 +38,18 @@ export default async function PlantPage({ params }: PlantRouteProps) {
   if (record.id !== plant) redirect(`/${record.id}`)
 
   const logo = record.logo_url || '/logo.png'
-  // Only the demo plant offers a ready-made call form, so a prospect can try the
-  // operator side. Real plants (like ppi) reach the call form from machine QR codes only.
-  const isDemo = record.id === DEMO_PLANT_ID
-  const demoCallHref = `/call?plant=${encodeURIComponent(record.id)}&equip=${encodeURIComponent('Demo Boiler #1')}&loc=${encodeURIComponent('Mechanical Room')}`
+  // Real plants (like ppi) reach the call form from machine QR codes only.
+  // The demo plant shows scannable sample machines and a printable sheet.
+  if (record.id === DEMO_PLANT_ID) {
+    return <DemoHome id={record.id} name={record.name} logo={logo} />
+  }
 
   return (
     <PlantHome
       id={record.id}
       name={record.name}
       logo={logo}
-      demoCallHref={isDemo ? demoCallHref : null}
+      demoCallHref={null}
     />
   )
 }

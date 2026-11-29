@@ -55,6 +55,16 @@ export const en = {
   'call.rateLimited': 'Please wait a minute before submitting another call.',
   'call.photoFailed': 'Photo upload failed: {message}',
   'call.submitFailed': 'Error: {message}',
+  'call.company': 'Company (optional)',
+  'call.visitorPhone': 'Mobile number (optional)',
+  'call.consent':
+    'Optional: I agree that Robert at QRcall may call or text me at this number about the product. This is not a sign-up for recurring service-call alerts. Message and data rates may apply. Reply STOP to opt out of texts, or HELP for help. See our',
+  'call.consentAnd': 'and',
+  'call.privacy': 'Privacy Policy',
+  'call.terms': 'Terms',
+  'call.consentRequired': 'Please check the box if you leave a mobile number.',
+  'call.sampleSms': 'This is the text a technician would get:',
+  'call.demoHint': 'This is a demo. No real plant technicians will be dispatched.',
 
   // ----- technician panel on an open call -----
   'tech.title': 'Current Call',
@@ -104,6 +114,15 @@ export const en = {
   'plant.board': 'Live Status Board',
   'plant.signup': 'Tech Signup',
   'plant.admin': 'Admin',
+
+  // ----- public demo plant (/QRcall) -----
+  'demo.title': 'Try QRcall',
+  'demo.intro':
+    'Scan a code with your phone, or tap a machine on this page, to fill out a real service call. It shows on the live board.',
+  'demo.scanHint': 'Scan with your phone’s camera',
+  'demo.orTap': 'Or tap a machine to try it on this device',
+  'demo.printSheet': 'Print the trade-show QR sheet',
+  'demo.note': 'This is a demo. No real plant technicians will be dispatched. Leave your number on the form only if you want a follow-up.',
 
   // ----- /tech-signup/sms -----
   'signup.doneTitle': 'You’re Signed Up',
@@ -220,6 +239,16 @@ export const es: Record<MessageKey, string> = {
   'call.rateLimited': 'Espere un minuto antes de enviar otra llamada.',
   'call.photoFailed': 'No se pudo subir la foto: {message}',
   'call.submitFailed': 'No se pudo enviar la llamada. Detalle: {message}',
+  'call.company': 'Empresa (opcional)',
+  'call.visitorPhone': 'Número de celular (opcional)',
+  'call.consent':
+    'Opcional: acepto que Robert de QRcall me llame o me envíe un mensaje de texto a este número acerca del producto. Esto no es un registro para alertas recurrentes de llamadas de servicio. Pueden aplicarse tarifas de mensajes y de datos. Responda STOP para dejar de recibir mensajes, o HELP para recibir ayuda. Consulte nuestra',
+  'call.consentAnd': 'y los',
+  'call.privacy': 'Política de privacidad',
+  'call.terms': 'Términos',
+  'call.consentRequired': 'Si deja un número de celular, marque la casilla.',
+  'call.sampleSms': 'Este es el mensaje de texto que recibiría un técnico:',
+  'call.demoHint': 'Esto es una demostración. No se avisará a técnicos de una planta real.',
 
   // ----- technician panel -----
   'tech.title': 'Llamada actual',
@@ -269,6 +298,15 @@ export const es: Record<MessageKey, string> = {
   'plant.board': 'Tablero de estado en vivo',
   'plant.signup': 'Registro de técnicos',
   'plant.admin': 'Admin',
+
+  // ----- public demo plant (/QRcall) -----
+  'demo.title': 'Pruebe QRcall',
+  'demo.intro':
+    'Escanee un código con su teléfono, o toque una máquina en esta página, para llenar una llamada de servicio real. Aparece en el tablero en vivo.',
+  'demo.scanHint': 'Escanee con la cámara de su teléfono',
+  'demo.orTap': 'O toque una máquina para probarlo en este aparato',
+  'demo.printSheet': 'Imprimir la hoja de códigos QR para ferias',
+  'demo.note': 'Esto es una demostración. No se avisará a técnicos de una planta real. Deje su número en el formulario solo si desea que le contactemos.',
 
   // ----- /tech-signup/sms -----
   'signup.doneTitle': 'Ya está registrado',

@@ -6,6 +6,27 @@ import { supabase } from '@/lib/supabase'
 import MultiPlantPhones from '@/components/multi-plant-phones'
 
 type Tech = { id: string; name: string; phone: string }
+type DemoLead = {
+  name: string | null
+  company: string | null
+  phone: string | null
+  consented: boolean
+  equipment_name: string | null
+  location: string | null
+  description: string | null
+  created_at: string
+}
+
+function formatLeadTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date) + ' Eastern'
+}
+
 type PlantRow = { id: string; name: string; hasPassword: boolean }
 type Screen = 'loading' | 'login' | 'setup' | 'console'
 type ApiBody = { error?: string; message?: string; needsSetup?: boolean; [key: string]: unknown }
@@ -53,6 +74,8 @@ function AdminContent() {
   const [equipName, setEquipName] = useState('')
   const [equipLoc, setEquipLoc] = useState('')
   const [message, setMessage] = useState('')
+  const [demoLeads, setDemoLeads] = useState<DemoLead[]>([])
+  const [leadsError, setLeadsError] = useState('')
 
   const [plantId, setPlantId] = useState('')
   const [plantName, setPlantName] = useState('')
@@ -116,6 +139,17 @@ function AdminContent() {
   useEffect(() => {
     if (screen !== 'console') return
     api('/api/admin/plants', { action: 'list' }).then(applyPlants)
+    fetch('/api/admin/demo-leads', { cache: 'no-store' })
+      .then((response) => response.json().then((data) => ({ ok: response.ok, status: response.status, data })))
+      .then((result) => {
+        if (!result.ok) {
+          if (!handleAuthFailure(result.status)) setLeadsError((result.data as { error?: string }).error || 'Could not load demo leads.')
+          return
+        }
+        setLeadsError('')
+        setDemoLeads(((result.data as { leads?: DemoLead[] }).leads) || [])
+      })
+      .catch(() => setLeadsError('Could not load demo leads.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen])
 
@@ -335,6 +369,36 @@ function AdminContent() {
         </button>
       </div>
       {message && <p className="text-sm text-green-700">{message}</p>}
+
+      <div className="space-y-3 border p-4 rounded">
+        <h2 className="font-semibold">Demo leads</h2>
+        <p className="text-sm text-gray-600">
+          People who tried the public demo at qrcall.app/QRcall and left a company or a mobile number.
+          A number is stored only when they checked the follow-up box. You also get a text when they leave a number.
+        </p>
+        {leadsError && <p className="text-sm text-red-700">{leadsError}</p>}
+        {demoLeads.length === 0 && !leadsError && <p className="text-sm text-gray-500">No demo leads yet.</p>}
+        <ul className="space-y-3">
+          {demoLeads.map((lead, index) => (
+            <li key={`${lead.created_at}-${index}`} className="border-b pb-2 text-sm">
+              <div className="font-medium">
+                {lead.name || '—'}
+                {lead.company ? ` · ${lead.company}` : ''}
+              </div>
+              <div className="text-gray-700">
+                {lead.consented && lead.phone ? lead.phone : 'No number / no follow-up consent'}
+              </div>
+              <div className="text-gray-500">
+                {lead.equipment_name || 'Demo machine'}
+                {lead.location ? ` · ${lead.location}` : ''}
+                {' · '}
+                {formatLeadTime(lead.created_at)}
+              </div>
+              {lead.description && <div className="mt-1 text-gray-600">{lead.description}</div>}
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <div className="space-y-3 border p-4 rounded">
         <h2 className="font-semibold">Plants and their admin passwords</h2>
