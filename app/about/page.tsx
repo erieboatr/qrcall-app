@@ -37,11 +37,12 @@ export default function AboutPage() {
             sales@qrcall.app
           </a>
           <br />
+          +1 (216) 200-3264
+          <br />
+          Questions line:{' '}
           <a href="tel:+14405772255" className="text-red-700 underline">
-            440-5-QRCALL
+            440-5-QRCALL · (440) 577-2255
           </a>
-          {' · '}
-          (440) 577-2255
         </p>
       </article>
     </MarketingShell>

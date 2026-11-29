@@ -9,7 +9,7 @@ const jsonLd = {
       url: SITE_URL,
       logo: `${SITE_URL}/logo.png`,
       email: 'sales@qrcall.app',
-      telephone: '+1-440-577-2255',
+      telephone: '+1-216-200-3264',
       address: {
         '@type': 'PostalAddress',
         streetAddress: '1269 Highbridge Road',

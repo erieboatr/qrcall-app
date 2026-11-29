@@ -25,7 +25,9 @@ export function MarketingFooter() {
           </Link>
         </nav>
         <p>QRcall.app · 1269 Highbridge Road, Vermilion, Ohio 44089</p>
-        <p className="mt-1">
+        <p className="mt-1">+1 (216) 200-3264</p>
+        <p>
+          Questions line:{' '}
           <a href="tel:+14405772255" className="hover:underline">
             440-5-QRCALL · (440) 577-2255
           </a>
