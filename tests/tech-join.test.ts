@@ -88,7 +88,13 @@ test("admin add uses the same fields as before (no language, no consent)", async
 function listDeps(secret: string | null = "s3cret") {
   const store = new Map<string, string | null>()
   const deps: MultiPlantDeps = {
-    secret,
+    // Stands in for the owner sign-in: tests pass "adminSecret" in the body, copied to a header by req().
+    adminGate: async (request, need) => {
+      assert.deepEqual(need, { owner: true })
+      if (!secret) return { ok: false, status: 503, error: "not set up" }
+      if (request.headers.get("x-test-admin") !== secret) return { ok: false, status: 401, error: "Sign in" }
+      return { ok: true, session: { v: 1, k: "owner", pid: null, sv: 1, exp: Date.now() + 1000, amr: ["pwd"] } }
+    },
     async list() {
       return [...store].map(([phone_key, label]) => ({ phone_key, label, created_at: null }))
     },
@@ -102,14 +108,16 @@ function listDeps(secret: string | null = "s3cret") {
   return { deps, store }
 }
 
-function req(body: unknown) {
+function req(body: Record<string, unknown>) {
+  const { adminSecret, ...rest } = body
   return new Request("http://localhost/api/owner/multi-plant-phones", {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify(rest),
+    headers: typeof adminSecret === "string" ? { "x-test-admin": adminSecret } : {},
   })
 }
 
-test("owner list refuses a wrong or missing secret", async () => {
+test("owner list refuses anyone not signed in as the owner", async () => {
   const { deps } = listDeps()
   assert.equal((await handleMultiPlantPhones(req({ adminSecret: "nope", action: "list" }), deps)).status, 401)
   assert.equal((await handleMultiPlantPhones(req({ action: "list" }), deps)).status, 401)

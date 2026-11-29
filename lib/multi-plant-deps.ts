@@ -1,3 +1,4 @@
+import { productionAdminGate } from "./admin-deps"
 import { createAdminClient } from "./tech-deps"
 import { MultiPlantSetupError, type MultiPlantDeps, type MultiPlantPhone } from "./multi-plant"
 
@@ -17,7 +18,7 @@ export function productionMultiPlantDeps(): MultiPlantDeps {
     return client
   }
   return {
-    secret: process.env.TECH_SESSION_SECRET ?? null,
+    adminGate: productionAdminGate(),
     async list() {
       const { data, error } = await db()
         .from("multi_plant_phones")

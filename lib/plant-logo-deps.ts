@@ -1,3 +1,4 @@
+import { productionAdminGate } from "./admin-deps"
 import { createAdminClient } from "./tech-deps"
 import { PlantLogoSetupError, type PlantLogoDeps } from "./plant-logo"
 
@@ -18,7 +19,7 @@ export function storedPath(url: string): string | null {
 
 export function productionPlantLogoDeps(): PlantLogoDeps {
   return {
-    secret: process.env.TECH_SESSION_SECRET ?? null,
+    adminGate: productionAdminGate(),
     async plantExists(plantId) {
       const { data, error } = await requireDb().from("plants").select("id").eq("id", plantId).maybeSingle()
       if (error) throw new Error(error.message)

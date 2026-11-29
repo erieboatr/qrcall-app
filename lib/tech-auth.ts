@@ -205,13 +205,6 @@ export function clearSessionCookie(secure: boolean): string {
   return `${TECH_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`
 }
 
-export function adminSecretMatches(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false
-  const left = crypto.createHash("sha256").update(provided).digest()
-  const right = crypto.createHash("sha256").update(expected).digest()
-  return crypto.timingSafeEqual(left, right)
-}
-
 export function authorizeTechAction(input: {
   session: TechSession | null
   secret: string | null | undefined

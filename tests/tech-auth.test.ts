@@ -7,7 +7,6 @@ import { TechOnCall } from "../components/tech-on-call"
 import { en } from "../lib/i18n/messages"
 import {
   TECH_COOKIE,
-  adminSecretMatches,
   authorizeTechAction,
   hashPin,
   isServiceRoleCredential,
@@ -27,6 +26,7 @@ import {
   handleTechSession,
   type TechDeps,
 } from "../lib/tech-handlers"
+import type { AdminGate, AdminNeed } from "../lib/admin-auth"
 
 const SECRET = "test-session-secret"
 const TECH_ID = "11111111-1111-4111-8111-111111111111"
@@ -119,8 +119,6 @@ describe("technician session", () => {
     const hashed = hashPin(PIN)
     assert.equal(pinMatches(PIN, hashed.hash, hashed.salt), true)
     assert.equal(pinMatches("0000", hashed.hash, hashed.salt), false)
-    assert.equal(adminSecretMatches(SECRET, SECRET), true)
-    assert.equal(adminSecretMatches("", SECRET), false)
   })
 
   it("rejects a tampered or expired session cookie", () => {
@@ -297,26 +295,38 @@ describe("phone and PIN http handlers", () => {
     assert.equal(store.applied.length, 0)
   })
 
-  it("lets the plant admin set a PIN only with the server secret", async () => {
+  it("lets only a signed-in admin for this plant set a PIN (no typed secret)", async () => {
     let saved = ""
     const store = deps({
       async savePin(_id, hash) {
         saved = hash
       },
     })
-    const denied = await handleSetPin(
-      jsonRequest({ plantId: "ppi", technicianId: TECH_ID, pin: "1357", adminSecret: "nope" }),
-      store
-    )
+    const asked: AdminNeed[] = []
+    const gate = (allow: boolean): AdminGate => async (_request, need) => {
+      asked.push(need)
+      return allow
+        ? { ok: true, session: { v: 1, k: "plant", pid: "ppi", sv: 1, exp: Date.now() + 1000, amr: ["pwd"] } }
+        : { ok: false, status: 401, error: "Please sign in to admin. (Sign-ins last 12 hours.)" }
+    }
+    const body = { plantId: "ppi", technicianId: TECH_ID, pin: "1357" }
+    const denied = await handleSetPin(jsonRequest(body), store, gate(false))
     assert.equal(denied.status, 401)
     assert.equal(saved, "")
 
-    const allowed = await handleSetPin(
-      jsonRequest({ plantId: "ppi", technicianId: TECH_ID, pin: "1357", adminSecret: SECRET }),
-      store
-    )
+    // The old way (typing TECH_SESSION_SECRET) no longer unlocks anything.
+    const oldWay = await handleSetPin(jsonRequest({ ...body, adminSecret: SECRET }), store, gate(false))
+    assert.equal(oldWay.status, 401)
+    assert.equal(saved, "")
+
+    const allowed = await handleSetPin(jsonRequest(body), store, gate(true))
     assert.equal(allowed.status, 200)
     assert.ok(saved)
+    assert.deepEqual(asked.at(-1), { plantId: "ppi" })
+
+    // A technician from another plant is refused even for a signed-in admin.
+    const other = await handleSetPin(jsonRequest({ ...body, plantId: "acme" }), store, gate(true))
+    assert.equal(other.status, 404)
   })
 })
 
