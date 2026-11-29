@@ -3,7 +3,6 @@ import {
   PIN_LOCK_MS,
   SESSION_MS,
   TECH_COOKIE,
-  adminSecretMatches,
   authorizeTechAction,
   clearSessionCookie,
   hashPin,
@@ -20,6 +19,7 @@ import {
   type TechnicianRecord,
   SetupError,
 } from "./tech-auth"
+import type { AdminGate } from "./admin-auth"
 
 export type ApplyResult =
   | { ok: true; status: string }
@@ -240,15 +240,14 @@ export async function handleTechAction(request: Request, deps: TechDeps): Promis
   }
 }
 
-export async function handleSetPin(request: Request, deps: TechDeps): Promise<Response> {
+/**
+ * Plant admin (or the owner) sets a technician's PIN. The admin must be signed in at
+ * /<plant>/admin; nobody types TECH_SESSION_SECRET any more.
+ */
+export async function handleSetPin(request: Request, deps: TechDeps, adminGate: AdminGate): Promise<Response> {
   const body = await readJson(request)
   if (!body) return json({ error: "Expected a JSON body." }, 400)
   if (!deps.secret) return json({ error: SETUP_MESSAGE }, 503)
-
-  const adminSecret = asString(body.adminSecret) ?? ""
-  if (!adminSecretMatches(adminSecret, deps.secret)) {
-    return json({ error: "That session secret is not valid." }, 401)
-  }
 
   const plantId = asString(body.plantId) ?? ""
   const technicianId = asString(body.technicianId) ?? ""
@@ -256,6 +255,9 @@ export async function handleSetPin(request: Request, deps: TechDeps): Promise<Re
   if (!PLANT_RE.test(plantId) || !UUID_RE.test(technicianId) || !isPin(pin)) {
     return json({ error: "Choose a 4 to 6 digit PIN for a technician at this plant." }, 400)
   }
+
+  const admin = await adminGate(request, { plantId })
+  if (!admin.ok) return json({ error: admin.error }, admin.status)
 
   try {
     const technician = await deps.getTechnician(technicianId)

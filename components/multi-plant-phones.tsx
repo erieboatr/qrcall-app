@@ -6,10 +6,9 @@ type Row = { phone_key: string; label: string | null; display: string }
 
 /**
  * Owner screen: mobile numbers allowed to be a technician at more than one plant.
- * Everyone else can be at one plant only.
+ * Everyone else can be at one plant only. Needs the owner to be signed in at /admin.
  */
 export default function MultiPlantPhones() {
-  const [secret, setSecret] = useState('')
   const [phone, setPhone] = useState('')
   const [label, setLabel] = useState('')
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -23,7 +22,7 @@ export default function MultiPlantPhones() {
       const response = await fetch('/api/owner/multi-plant-phones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminSecret: secret, action, ...extra }),
+        body: JSON.stringify({ action, ...extra }),
       })
       const body = await response.json()
       if (!response.ok) {
@@ -62,17 +61,9 @@ export default function MultiPlantPhones() {
       <p className="text-sm text-gray-600">
         Normally a mobile number can be a technician at only one plant. Numbers on this list (for example, yours, or a tech who covers two sites) can sign up at more than one plant. Each plant gets its own copy of that technician with its own schedule and PIN, and the other plants are not changed.
       </p>
-      <input
-        type="password"
-        value={secret}
-        onChange={(e) => setSecret(e.target.value)}
-        placeholder="TECH_SESSION_SECRET"
-        className="w-full border p-2"
-        autoComplete="off"
-      />
       <button
         type="button"
-        disabled={!secret || busy}
+        disabled={busy}
         onClick={() => send('list')}
         className="bg-gray-800 text-white px-4 py-2 rounded disabled:opacity-50"
       >

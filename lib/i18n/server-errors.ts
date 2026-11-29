@@ -47,7 +47,6 @@ export const SERVER_ERRORS_ES: Record<string, string> = {
     'El inicio de sesión de técnicos todavía no está configurado. Avise a su supervisor.',
   'Technician actions are not set up yet. Set TECH_SESSION_SECRET on the server.':
     'Las acciones de técnicos todavía no están configuradas. Avise a su supervisor.',
-  'That session secret is not valid.': 'Esa clave de sesión no es válida.',
   'Choose a 4 to 6 digit PIN for a technician at this plant.': 'Elija un PIN de 4 a 6 dígitos para un técnico de esta planta.',
   'That technician is not at this plant.': 'Ese técnico no está en esta planta.',
   'Could not save that PIN.': 'No se pudo guardar ese PIN.',

@@ -130,7 +130,14 @@ type Calls = { uploaded: string[]; saved: (string | null)[]; discarded: string[]
 function fakeDeps(current: string | null = "/ppi-logo.png"): { deps: PlantLogoDeps; calls: Calls } {
   const calls: Calls = { uploaded: [], saved: [], discarded: [] }
   const deps: PlantLogoDeps = {
-    secret: "right-secret",
+    // Stands in for the plant admin sign-in: tests pass "adminSecret" as a header.
+    adminGate: async (request, need) => {
+      const who = request.headers.get("x-test-admin")
+      if (who === "setup-missing") return { ok: false, status: 503, error: "not set up" }
+      if (who !== "right-secret") return { ok: false, status: 401, error: "Sign in" }
+      assert.deepEqual(need, { plantId: request.headers.get("x-test-plant") })
+      return { ok: true, session: { v: 1, k: "plant", pid: "ppi", sv: 1, exp: Date.now() + 1000, amr: ["pwd"] } }
+    },
     plantExists: async (id) => id === "ppi",
     currentLogo: async () => current,
     upload: async (plantId, _bytes, ext) => {
@@ -149,12 +156,17 @@ function fakeDeps(current: string | null = "/ppi-logo.png"): { deps: PlantLogoDe
 
 function post(fields: Record<string, string>, file?: Uint8Array, name = "logo.png") {
   const form = new FormData()
-  for (const [k, v] of Object.entries(fields)) form.set(k, v)
+  const headers: Record<string, string> = {}
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === "adminSecret") headers["x-test-admin"] = v
+    else form.set(k, v)
+  }
+  headers["x-test-plant"] = fields.plantId ?? ""
   if (file) form.set("file", new File([file as BlobPart], name))
-  return new Request("http://localhost/api/plant/logo", { method: "POST", body: form })
+  return new Request("http://localhost/api/plant/logo", { method: "POST", body: form, headers })
 }
 
-test("logo upload needs the secret", async () => {
+test("logo upload needs a plant admin sign-in", async () => {
   const { deps, calls } = fakeDeps()
   const res = await handlePlantLogo(post({ plantId: "ppi", adminSecret: "wrong" }, png(480, 198)), deps)
   assert.equal(res.status, 401)
@@ -162,9 +174,9 @@ test("logo upload needs the secret", async () => {
   assert.deepEqual(calls.saved, [])
 })
 
-test("logo upload is refused when the server secret is not set", async () => {
+test("logo upload is refused when admin sign-in is not set up", async () => {
   const { deps } = fakeDeps()
-  const res = await handlePlantLogo(post({ plantId: "ppi", adminSecret: "x" }, png(480, 198)), { ...deps, secret: null })
+  const res = await handlePlantLogo(post({ plantId: "ppi", adminSecret: "setup-missing" }, png(480, 198)), deps)
   assert.equal(res.status, 503)
 })
 

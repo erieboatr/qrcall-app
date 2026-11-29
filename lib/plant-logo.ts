@@ -1,11 +1,12 @@
-import { adminSecretMatches } from "./tech-auth"
+import type { AdminGate } from "./admin-auth"
 import { json } from "./tech-handlers"
 import { imageInfo, logoProblem, MAX_LOGO_BYTES } from "./plant-icons"
 
 export class PlantLogoSetupError extends Error {}
 
 export type PlantLogoDeps = {
-  secret: string | null
+  /** Plant admin / owner sign-in check (see lib/admin-deps.ts). */
+  adminGate: AdminGate
   /** True if a plant with exactly this id exists. */
   plantExists: (plantId: string) => Promise<boolean>
   /** The plant's current logo address (null if none). */
@@ -21,12 +22,12 @@ export type PlantLogoDeps = {
 const PLANT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
 
 const SETUP_MESSAGE =
-  "Plant logos are not set up yet. Run the plant logo SQL in Supabase and make sure TECH_SESSION_SECRET and SUPABASE_SERVICE_ROLE_KEY are set in Vercel."
+  "Plant logos are not set up yet. Run the plant logo SQL in Supabase and make sure SUPABASE_SERVICE_ROLE_KEY is set in Vercel."
 
 /**
  * Plant admin: upload or remove the plant's logo.
- * multipart/form-data: action ("upload" | "remove"), plantId, adminSecret, and file (for upload).
- * adminSecret must equal TECH_SESSION_SECRET, the same secret the Technician PINs section uses.
+ * multipart/form-data: action ("upload" | "remove"), plantId, and file (for upload).
+ * The person must be signed in as this plant's admin (or the owner).
  */
 export async function handlePlantLogo(request: Request, deps: PlantLogoDeps): Promise<Response> {
   let form: FormData
@@ -35,15 +36,10 @@ export async function handlePlantLogo(request: Request, deps: PlantLogoDeps): Pr
   } catch {
     return json({ error: "Expected a form with a picture." }, 400)
   }
-  if (!deps.secret) return json({ error: SETUP_MESSAGE }, 503)
-
-  const adminSecret = typeof form.get("adminSecret") === "string" ? (form.get("adminSecret") as string) : ""
-  if (!adminSecretMatches(adminSecret, deps.secret)) {
-    return json({ error: "That session secret is not valid." }, 401)
-  }
-
   const plantId = typeof form.get("plantId") === "string" ? (form.get("plantId") as string) : ""
   if (!PLANT_RE.test(plantId)) return json({ error: "Unknown plant." }, 400)
+  const admin = await deps.adminGate(request, { plantId })
+  if (!admin.ok) return json({ error: admin.error }, admin.status)
   const action = typeof form.get("action") === "string" ? (form.get("action") as string) : "upload"
   if (action !== "upload" && action !== "remove") return json({ error: "Unknown action." }, 400)
 

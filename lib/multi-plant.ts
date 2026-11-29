@@ -1,10 +1,12 @@
-import { adminSecretMatches, phoneKey } from "./tech-auth"
+import type { AdminGate } from "./admin-auth"
+import { phoneKey } from "./tech-auth"
 import { json } from "./tech-handlers"
 
 export type MultiPlantPhone = { phone_key: string; label: string | null; created_at: string | null }
 
 export type MultiPlantDeps = {
-  secret: string | null
+  /** Owner sign-in check (see lib/admin-deps.ts). */
+  adminGate: AdminGate
   list: () => Promise<MultiPlantPhone[]>
   add: (phoneKey: string, label: string | null) => Promise<void>
   remove: (phoneKey: string) => Promise<void>
@@ -13,7 +15,7 @@ export type MultiPlantDeps = {
 export class MultiPlantSetupError extends Error {}
 
 const SETUP_MESSAGE =
-  "The multi-plant list is not set up yet. Run the multi-plant SQL in Supabase and make sure TECH_SESSION_SECRET and SUPABASE_SERVICE_ROLE_KEY are set in Vercel."
+  "The multi-plant list is not set up yet. Run the multi-plant SQL in Supabase and make sure SUPABASE_SERVICE_ROLE_KEY is set in Vercel."
 
 /** "4195550100" -> "(419) 555-0100" for display. */
 export function formatPhoneKey(key: string): string {
@@ -22,8 +24,8 @@ export function formatPhoneKey(key: string): string {
 
 /**
  * Owner-only: list, add, or remove numbers allowed at more than one plant.
- * Body: { adminSecret, action: "list" | "add" | "remove", phone?, label? }
- * adminSecret must equal TECH_SESSION_SECRET (same secret Plant admin uses for PINs).
+ * Body: { action: "list" | "add" | "remove", phone?, label? }
+ * Only a signed-in owner (qrcall.app/admin) can use it.
  */
 export async function handleMultiPlantPhones(request: Request, deps: MultiPlantDeps): Promise<Response> {
   let body: Record<string, unknown>
@@ -34,12 +36,8 @@ export async function handleMultiPlantPhones(request: Request, deps: MultiPlantD
   } catch {
     return json({ error: "Expected a JSON body." }, 400)
   }
-  if (!deps.secret) return json({ error: SETUP_MESSAGE }, 503)
-
-  const adminSecret = typeof body.adminSecret === "string" ? body.adminSecret : ""
-  if (!adminSecretMatches(adminSecret, deps.secret)) {
-    return json({ error: "That session secret is not valid." }, 401)
-  }
+  const admin = await deps.adminGate(request, { owner: true })
+  if (!admin.ok) return json({ error: admin.error }, admin.status)
 
   const action = typeof body.action === "string" ? body.action : "list"
   try {

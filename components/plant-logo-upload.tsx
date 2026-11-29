@@ -4,21 +4,17 @@ import { useEffect, useRef, useState } from "react"
 
 /**
  * Plant admin: upload, preview or remove the plant logo.
- * Saved through /api/plant/logo, which checks the same TECH_SESSION_SECRET as Technician PINs.
+ * Saved through /api/plant/logo, which checks the plant admin (or owner) sign-in.
  */
 export function PlantLogoUpload({
   plantId,
   logoUrl,
   hasLogo,
-  secret,
-  onSecretChange,
   onChanged,
 }: {
   plantId: string
   logoUrl: string
   hasLogo: boolean
-  secret: string
-  onSecretChange: (value: string) => void
   onChanged: (url: string | null) => void
 }) {
   const [file, setFile] = useState<File | null>(null)
@@ -53,7 +49,6 @@ export function PlantLogoUpload({
       const form = new FormData()
       form.set("action", action)
       form.set("plantId", plantId)
-      form.set("adminSecret", secret)
       if (action === "upload" && file) form.set("file", file)
       const response = await fetch("/api/plant/logo", { method: "POST", body: form })
       const body = (await response.json()) as { error?: string; message?: string; logoUrl?: string | null }
@@ -116,18 +111,10 @@ export function PlantLogoUpload({
         onChange={(event) => choose(event.target.files?.[0] ?? null)}
         className="block w-full text-sm"
       />
-      <input
-        type="password"
-        value={secret}
-        onChange={(event) => onSecretChange(event.target.value)}
-        placeholder="TECH_SESSION_SECRET"
-        className="w-full border rounded p-2"
-        autoComplete="off"
-      />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy || !file || !secret}
+          disabled={busy || !file}
           onClick={() => send("upload")}
           className="bg-gray-800 text-white px-3 py-2 rounded text-sm disabled:opacity-50"
         >
@@ -136,7 +123,7 @@ export function PlantLogoUpload({
         {hasLogo && (
           <button
             type="button"
-            disabled={busy || !secret}
+            disabled={busy}
             onClick={() => {
               if (window.confirm("Remove this plant's logo? QRcall's logo will be used instead.")) send("remove")
             }}

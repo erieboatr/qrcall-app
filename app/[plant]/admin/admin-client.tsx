@@ -12,9 +12,22 @@ const supabase = createClient(
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-const PLANT_PASSWORDS: Record<string, string> = {
-  ppi: "ppi2026",
-  QRcall: "tomatoes11",
+/** Calls the plant admin API. The admin sign-in cookie proves who is asking. */
+async function adminApi<T = Record<string, unknown>>(
+  path: string,
+  body: Record<string, unknown>
+): Promise<{ ok: boolean; status: number; data: T & { error?: string; message?: string } }> {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const data = (await response.json().catch(() => ({}))) as T & { error?: string; message?: string }
+    return { ok: response.ok, status: response.status, data }
+  } catch {
+    return { ok: false, status: 0, data: { error: "Could not reach the server." } as T & { error?: string } }
+  }
 }
 
 type Tech = {
@@ -47,7 +60,15 @@ function PlantAdmin() {
   const plantId = (params.plant as string) || "ppi"
 
   const [unlocked, setUnlocked] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [signedInAs, setSignedInAs] = useState<"owner" | "plant" | null>(null)
   const [password, setPassword] = useState("")
+  const [loginError, setLoginError] = useState("")
+  const [loggingIn, setLoggingIn] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [newPassword2, setNewPassword2] = useState("")
+  const [passwordMessage, setPasswordMessage] = useState("")
   const [plantName, setPlantName] = useState("")
   const [logoUrl, setLogoUrl] = useState("/logo.png")
   const [techs, setTechs] = useState<Tech[]>([])
@@ -59,7 +80,6 @@ function PlantAdmin() {
   const [message, setMessage] = useState("")
   const [currentMonth, setCurrentMonth] = useState(new Date())
   const [editingDay, setEditingDay] = useState<string | null>(null)
-  const [pinSecret, setPinSecret] = useState("")
   const [pinDrafts, setPinDrafts] = useState<Record<string, string>>({})
   const [pinMessage, setPinMessage] = useState("")
   const [pinSaving, setPinSaving] = useState("")
@@ -78,25 +98,53 @@ function PlantAdmin() {
   }, [plantId])
 
   useEffect(() => {
+    let cancelled = false
+    fetch("/api/admin/session", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((session: { signedIn?: boolean; kind?: "owner" | "plant"; plantId?: string | null }) => {
+        if (cancelled) return
+        if (session.signedIn && (session.kind === "owner" || session.plantId === plantId)) {
+          setSignedInAs(session.kind ?? null)
+          setUnlocked(true)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [plantId])
+
+  useEffect(() => {
     if (unlocked) load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unlocked, plantId])
 
-  async function load() {
-    const { data: techData } = await supabase
-      .from("technicians")
-      .select("id, name, phone, language, active")
-      .eq("plant_id", plantId)
-      .order("name")
+  /** A 401 means the 12-hour sign-in ended (or the password changed): show the sign-in form. */
+  function signedOut(status: number) {
+    if (status !== 401) return false
+    setUnlocked(false)
+    setSignedInAs(null)
+    setLoginError("Please sign in again. (Sign-ins last 12 hours.)")
+    return true
+  }
 
-    const techsList = techData || []
+  async function load() {
+    const result = await adminApi<{ technicians?: Tech[]; schedules?: ScheduleRow[]; overrides?: Override[] }>(
+      "/api/admin/plant",
+      { plantId, action: "load" }
+    )
+    if (!result.ok) {
+      if (!signedOut(result.status)) setMessage(result.data.error || "Could not load this plant.")
+      return
+    }
+
+    const techsList = result.data.technicians || []
     setTechs(techsList)
 
-    const { data: schedData } = await supabase
-      .from("schedules")
-      .select("*")
-      .eq("plant_id", plantId)
-
-    const scheduleList = schedData || []
+    const scheduleList = result.data.schedules || []
 
     const byTech: Record<string, { days: number[]; start: string; end: string }> = {}
     techsList.forEach((t) => {
@@ -113,23 +161,56 @@ function PlantAdmin() {
     })
     setTechSchedules(byTech)
 
-    const { data: overrideData } = await supabase
-      .from("schedule_overrides")
-      .select("*")
-      .eq("plant_id", plantId)
-
-    setOverrides(overrideData || [])
+    setOverrides(result.data.overrides || [])
   }
 
-  function tryUnlock(e: React.FormEvent) {
+  async function tryUnlock(e: React.FormEvent) {
     e.preventDefault()
-    const normalized = plantId.toLowerCase()
-    const key = Object.keys(PLANT_PASSWORDS).find(
-      (k) => k.toLowerCase() === normalized
-    )
-    const expected = key ? PLANT_PASSWORDS[key] : "admin"
-    if (password === expected) setUnlocked(true)
-    else alert("Wrong password")
+    setLoggingIn(true)
+    setLoginError("")
+    const result = await adminApi<{ kind?: "owner" | "plant" }>("/api/admin/login", {
+      mode: "plant",
+      plantId,
+      password,
+    })
+    setLoggingIn(false)
+    setPassword("")
+    if (!result.ok) {
+      setLoginError(result.data.error || "Could not sign in.")
+      return
+    }
+    setSignedInAs("plant")
+    setUnlocked(true)
+  }
+
+  async function signOut() {
+    await adminApi("/api/admin/logout", {})
+    setUnlocked(false)
+    setSignedInAs(null)
+    setTechs([])
+    setLoginError("")
+  }
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault()
+    setPasswordMessage("")
+    if (newPassword !== newPassword2) {
+      setPasswordMessage("The two new passwords do not match.")
+      return
+    }
+    const result = await adminApi("/api/admin/password", {
+      target: "plant",
+      plantId,
+      currentPassword,
+      password: newPassword,
+    })
+    if (!result.ok && signedOut(result.status)) return
+    setPasswordMessage(result.data.error || result.data.message || "Saved.")
+    if (result.ok) {
+      setCurrentPassword("")
+      setNewPassword("")
+      setNewPassword2("")
+    }
   }
 
   function toggleDay(techId: string, day: number) {
@@ -153,29 +234,24 @@ function PlantAdmin() {
     setSaving(true)
     setMessage("")
 
-    await supabase.from("schedules").delete().eq("plant_id", plantId)
+    const rules = Object.entries(techSchedules).map(([technicianId, conf]) => ({
+      technicianId,
+      days: conf.days,
+      start: conf.start,
+      end: conf.end,
+    }))
 
-    const rows: ScheduleRow[] = []
-    Object.entries(techSchedules).forEach(([techId, conf]) => {
-      conf.days.forEach((day) => {
-        rows.push({
-          plant_id: plantId,
-          technician_id: techId,
-          day_of_week: day,
-          start_time: conf.start,
-          end_time: conf.end,
-        })
-      })
-    })
-
-    const { error } = await supabase.from("schedules").insert(rows)
+    const result = await adminApi("/api/admin/plant", { plantId, action: "saveWeekly", rules })
     setSaving(false)
-    setMessage(error ? error.message : "Weekly rules saved")
-    if (!error) load()
+    if (!result.ok && signedOut(result.status)) return
+    setMessage(result.ok ? "Weekly rules saved" : result.data.error || "Could not save.")
+    if (result.ok) load()
   }
 
   async function toggleTech(id: string, active: boolean) {
-    await supabase.from("technicians").update({ active: !active }).eq("id", id)
+    const result = await adminApi("/api/admin/plant", { plantId, action: "setActive", technicianId: id, active: !active })
+    if (!result.ok && signedOut(result.status)) return
+    if (!result.ok) setMessage(result.data.error || "Could not save.")
     load()
   }
 
@@ -190,11 +266,11 @@ function PlantAdmin() {
           plantId,
           technicianId,
           pin: pinDrafts[technicianId] || "",
-          adminSecret: pinSecret,
         }),
       })
       const body = await response.json()
       if (!response.ok) {
+        if (signedOut(response.status)) return
         setPinMessage(body.error || "Could not save that PIN.")
         return
       }
@@ -263,24 +339,16 @@ function PlantAdmin() {
   }
 
   async function saveOverride(dateStr: string, techId: string, start: string, end: string) {
-    const existing = overrides.find(
-      (o) => o.override_date === dateStr && o.technician_id === techId
-    )
-
-    if (existing?.id) {
-      await supabase
-        .from("schedule_overrides")
-        .update({ start_time: start || null, end_time: end || null })
-        .eq("id", existing.id)
-    } else {
-      await supabase.from("schedule_overrides").insert({
-        plant_id: plantId,
-        override_date: dateStr,
-        technician_id: techId,
-        start_time: start || null,
-        end_time: end || null,
-      })
-    }
+    const result = await adminApi("/api/admin/plant", {
+      plantId,
+      action: "saveOverride",
+      date: dateStr,
+      technicianId: techId,
+      start,
+      end,
+    })
+    if (!result.ok && signedOut(result.status)) return
+    if (!result.ok) setMessage(result.data.error || "Could not save that day.")
     load()
   }
 
@@ -301,16 +369,36 @@ function PlantAdmin() {
       <div className="max-w-sm mx-auto p-6 mt-20">
         <img src={logoUrl} alt="logo" className="h-12 mb-4" />
         <h1 className="text-xl font-bold mb-4">{plantName || plantId} Admin</h1>
-        <form onSubmit={tryUnlock} className="space-y-3">
-          <input
-            type="password"
-            placeholder="Password"
-            className="w-full border rounded px-3 py-2"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button className="w-full bg-blue-600 text-white py-2 rounded">Unlock</button>
-        </form>
+        {checking ? (
+          <p className="text-sm text-gray-500">Loading…</p>
+        ) : (
+          <form onSubmit={tryUnlock} className="space-y-3">
+            <label className="block text-sm text-gray-700" htmlFor="plant-admin-password">
+              Plant admin password
+            </label>
+            <input
+              id="plant-admin-password"
+              type="password"
+              placeholder="Password"
+              autoComplete="current-password"
+              className="w-full border rounded px-3 py-2"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <button disabled={loggingIn} className="w-full bg-blue-600 text-white py-2 rounded disabled:opacity-50">
+              {loggingIn ? "Signing in…" : "Sign in"}
+            </button>
+            {loginError && <p className="text-sm text-red-700">{loginError}</p>}
+            <p className="text-xs text-gray-500">
+              Forgot the password? Ask the QRcall owner to reset it. Owner?{" "}
+              <a href={`/admin?plant=${encodeURIComponent(plantId)}`} className="underline">
+                Sign in here
+              </a>
+              .
+            </p>
+          </form>
+        )}
       </div>
     )
   }
@@ -368,8 +456,22 @@ function PlantAdmin() {
 
       <div className="no-print">
         <img src={logoUrl} alt="logo" className="h-12 mb-4" />
-        <h1 className="text-2xl font-bold mb-1">{plantName} Admin</h1>
-        <p className="text-gray-600 mb-6">Manage technicians and schedules.</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold mb-1">{plantName} Admin</h1>
+            <p className="text-gray-600 mb-6">Manage technicians and schedules.</p>
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            {signedInAs === "owner" && (
+              <a href={`/admin?plant=${encodeURIComponent(plantId)}`} className="underline text-gray-600">
+                Owner console
+              </a>
+            )}
+            <button type="button" onClick={signOut} className="border rounded px-3 py-1.5">
+              Sign out
+            </button>
+          </div>
+        </div>
 
         <div className="mb-8 border rounded-lg p-4">
           <div className="flex items-center justify-between mb-3">
@@ -411,8 +513,6 @@ function PlantAdmin() {
           plantId={plantId}
           logoUrl={logoUrl}
           hasLogo={logoUrl !== "/logo.png"}
-          secret={pinSecret}
-          onSecretChange={setPinSecret}
           onChanged={(url) => setLogoUrl(url || "/logo.png")}
         />
 
@@ -421,14 +521,6 @@ function PlantAdmin() {
           <p className="text-sm text-gray-600">
             Give each technician a PIN and tell them in person. On the machine QR page they enter the mobile number they signed up with and this PIN. That phone remembers them.
           </p>
-          <input
-            type="password"
-            value={pinSecret}
-            onChange={(e) => setPinSecret(e.target.value)}
-            placeholder="TECH_SESSION_SECRET"
-            className="w-full border rounded p-2"
-            autoComplete="off"
-          />
           {techs.filter((t) => t.active).map((tech) => (
             <div key={tech.id} className="flex items-center gap-2">
               <span className="text-sm w-32">{tech.name}</span>
@@ -442,7 +534,7 @@ function PlantAdmin() {
               />
               <button
                 type="button"
-                disabled={pinSaving === tech.id || !pinSecret}
+                disabled={pinSaving === tech.id}
                 onClick={() => saveTechPin(tech.id)}
                 className="bg-gray-800 text-white px-3 py-2 rounded text-sm disabled:opacity-50"
               >
@@ -452,6 +544,44 @@ function PlantAdmin() {
           ))}
           {pinMessage && <p className="text-sm text-gray-700">{pinMessage}</p>}
         </div>
+
+        {signedInAs === "plant" && (
+          <form onSubmit={changePassword} className="mb-8 border rounded-lg p-4 space-y-3">
+            <h2 className="font-semibold">Change plant admin password</h2>
+            <p className="text-sm text-gray-600">
+              At least 10 characters. Anyone else signed in with the old password is signed out.
+            </p>
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Current password"
+              className="w-full border rounded p-2"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder="New password"
+              className="w-full border rounded p-2"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder="New password again"
+              className="w-full border rounded p-2"
+              value={newPassword2}
+              onChange={(e) => setNewPassword2(e.target.value)}
+              required
+            />
+            <button className="bg-gray-800 text-white px-3 py-2 rounded text-sm">Change password</button>
+            {passwordMessage && <p className="text-sm text-gray-700">{passwordMessage}</p>}
+          </form>
+        )}
 
         <div className="border rounded-lg p-4 mb-6">
           <h2 className="font-semibold mb-1">Weekly Rules (Normal Pattern)</h2>
