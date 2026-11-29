@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useLang } from '@/lib/i18n/use-lang'
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
@@ -26,6 +27,7 @@ function getStandalone() {
  * the written steps on the page are the way to do it.
  */
 export function InstallAppButton() {
+  const { t } = useLang()
   const standalone = useSyncExternalStore(subscribeStandalone, getStandalone, () => false)
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(false)
@@ -51,14 +53,14 @@ export function InstallAppButton() {
   if (standalone) {
     return (
       <p className="rounded-lg bg-green-50 p-4 font-semibold text-green-800">
-        You are using the QRcall app. You are all set.
+        {t('installBtn.standalone')}
       </p>
     )
   }
   if (installed) {
     return (
       <p className="rounded-lg bg-green-50 p-4 font-semibold text-green-800">
-        QRcall is installed. Look for the QRcall icon on your phone.
+        {t('installBtn.installed')}
       </p>
     )
   }
@@ -74,21 +76,21 @@ export function InstallAppButton() {
 
   return (
     <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-      <p className="mb-3 font-semibold text-gray-900">Install QRcall on this phone</p>
+      <p className="mb-3 font-semibold text-gray-900">{t('installBtn.title')}</p>
       <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={install}
           className="rounded-lg bg-red-600 px-6 py-3 font-semibold text-white hover:bg-red-700"
         >
-          Install app
+          {t('installBtn.install')}
         </button>
         <button
           type="button"
           onClick={() => setDismissed(true)}
           className="text-sm text-gray-700 underline"
         >
-          Not now
+          {t('installBtn.notNow')}
         </button>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { describe, it } from "node:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import React from "react"
 import { TechOnCall } from "../components/tech-on-call"
+import { en } from "../lib/i18n/messages"
 import {
   TECH_COOKIE,
   adminSecretMatches,
@@ -324,7 +325,6 @@ describe("shared machine page", () => {
     const html = renderToStaticMarkup(
       React.createElement(TechOnCall, {
         plantId: "ppi",
-        lang: "en",
         call: {
           id: CALL_ID,
           equipment_name: "Filler 2",
@@ -344,7 +344,8 @@ describe("shared machine page", () => {
 
   it("keeps Back to this machine on the public call URL", () => {
     const source = readFileSync(new URL("../app/call/page.tsx", import.meta.url), "utf8")
-    assert.match(source, /Back to this machine/)
+    assert.match(source, /call\.backToMachine/)
+    assert.equal(en["call.backToMachine"], "Back to this machine")
     assert.match(source, /\/call\?plant=\$\{backPlant\}&equip=/)
     assert.match(source, /TechOnCall/)
     assert.doesNotMatch(source, /updateStatus/)

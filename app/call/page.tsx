@@ -3,45 +3,10 @@ import { Suspense, useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { TechOnCall } from '@/components/tech-on-call'
-
-const translations = {
-  en: {
-    title: 'Service Call',
-    equipment: 'Equipment',
-    location: 'Location',
-    priority: 'Priority',
-    description: 'Description',
-    photo: 'Photo (optional)',
-    submitter: 'Your Name',
-    submit: 'Submit Call',
-    submitting: 'Submitting...',
-    successTitle: 'Call Submitted',
-    successMsg: 'A technician has been notified.',
-    returnHint: 'Back to this machine shows the call status. Technicians sign in there with their mobile number and PIN.',
-    critical: 'Critical',
-    high: 'High',
-    medium: 'Medium',
-    low: 'Low',
-  },
-  es: {
-    title: 'Llamada de Servicio',
-    equipment: 'Equipo',
-    location: 'Ubicación',
-    priority: 'Prioridad',
-    description: 'Descripción',
-    photo: 'Foto (opcional)',
-    submitter: 'Su Nombre',
-    submit: 'Enviar Llamada',
-    submitting: 'Enviando...',
-    successTitle: 'Llamada Enviada',
-    successMsg: 'Se ha notificado a un técnico.',
-    returnHint: 'Volver a esta máquina muestra el estado. Los técnicos inician sesión ahí con su número y PIN.',
-    critical: 'Crítico',
-    high: 'Alto',
-    medium: 'Medio',
-    low: 'Bajo',
-  },
-}
+import { LanguageToggle } from '@/components/language-toggle'
+import { LoadingText } from '@/components/loading-text'
+import { useLang } from '@/lib/i18n/use-lang'
+import { PRIORITIES, valueLabel } from '@/lib/i18n'
 
 type ExistingCall = {
   id?: string | null
@@ -61,7 +26,7 @@ function CallForm() {
   const urlEquip = searchParams.get('equip') || ''
   const urlLoc = searchParams.get('loc') || ''
   const urlKey = `${urlPlant}|${urlEquip}|${urlLoc}`
-  const [lang, setLang] = useState<'en' | 'es'>('en')
+  const { lang, t } = useLang()
   const [plant, setPlant] = useState(urlPlant)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [equip, setEquip] = useState(urlEquip)
@@ -75,7 +40,6 @@ function CallForm() {
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [existingCall, setExistingCall] = useState<ExistingCall | null>(null)
-  const t = translations[lang]
   const devPreview = process.env.NODE_ENV === 'development' ? searchParams.get('preview') : null
 
   if (seenUrl !== urlKey) {
@@ -124,7 +88,7 @@ function CallForm() {
     e.preventDefault()
     if (honeypot) return
     if (isRateLimited()) {
-      alert('Please wait a minute before submitting another call.')
+      alert(t('call.rateLimited'))
       return
     }
     setLoading(true)
@@ -134,7 +98,7 @@ function CallForm() {
       const { error: uploadError } = await supabase.storage.from('call-photos').upload(fileName, photo)
       if (uploadError) {
         console.error("Upload error:", uploadError)
-        alert("Photo upload failed: " + uploadError.message)
+        alert(t('call.photoFailed', { message: uploadError.message }))
       } else {
         const { data: urlData } = supabase.storage.from('call-photos').getPublicUrl(fileName)
         photoUrl = urlData.publicUrl
@@ -157,7 +121,7 @@ function CallForm() {
     if (!error) {
       setSubmitted(true)
     } else {
-      alert('Error: ' + (error.message || JSON.stringify(error)))
+      alert(t('call.submitFailed', { message: error.message || JSON.stringify(error) }))
     }
   }
 
@@ -180,16 +144,19 @@ function CallForm() {
       : `/call?plant=${backPlant}&equip=${encodeURIComponent(backEquip)}&loc=${encodeURIComponent(backLoc)}`
     return (
       <div className="p-6 text-center">
-        <img src={logoUrl || '/logo.png'} alt="logo" className="h-12 mx-auto mb-4" />
-        <h1 className="text-2xl font-bold text-green-600">{t.successTitle}</h1>
-        <p className="mt-2">{t.successMsg}</p>
-        <p className="mt-4 text-sm text-gray-600">{t.returnHint}</p>
+        <div className="flex justify-end mb-2">
+          <LanguageToggle />
+        </div>
+        <img src={logoUrl || '/logo.png'} alt={t('common.logoAlt')} className="h-12 mx-auto mb-4" />
+        <h1 className="text-2xl font-bold text-green-600">{t('call.successTitle')}</h1>
+        <p className="mt-2">{t('call.successMsg')}</p>
+        <p className="mt-4 text-sm text-gray-600">{t('call.returnHint')}</p>
         <div className="mt-6 space-y-3">
           <a href={backHref} className="block w-full bg-blue-600 text-white py-2 rounded font-medium">
-            Back to this machine
+            {t('call.backToMachine')}
           </a>
           <a href={`/board?plant=${plant}`} className="block w-full bg-gray-600 text-white py-2 rounded font-medium">
-            View Status Board
+            {t('call.viewBoard')}
           </a>
         </div>
       </div>
@@ -199,15 +166,13 @@ function CallForm() {
   if (openCall) {
     return (
       <div className="max-w-md mx-auto p-4">
-        <img src={logoUrl || '/logo.png'} alt="logo" className="h-12 mx-auto mb-4" />
+        <img src={logoUrl || '/logo.png'} alt={t('common.logoAlt')} className="h-12 mx-auto mb-4" />
         <div className="flex justify-end mb-2">
-          <button type="button" onClick={() => setLang(lang === 'en' ? 'es' : 'en')} className="text-sm px-3 py-1 border rounded">
-            {lang === 'en' ? 'Español' : 'English'}
-          </button>
+          <LanguageToggle />
         </div>
-        <TechOnCall plantId={plant} call={openCall} lang={lang} />
+        <TechOnCall plantId={plant} call={openCall} />
         <a href={`/board?plant=${encodeURIComponent(plant)}`} className="block w-full bg-gray-600 text-white py-2 rounded font-medium text-center mt-4">
-          View Status Board
+          {t('call.viewBoard')}
         </a>
       </div>
     )
@@ -215,13 +180,11 @@ function CallForm() {
 
   return (
     <div className="max-w-md mx-auto p-4">
-      <img src={logoUrl || '/logo.png'} alt="logo" className="h-12 mx-auto mb-4" />
+      <img src={logoUrl || '/logo.png'} alt={t('common.logoAlt')} className="h-12 mx-auto mb-4" />
       <div className="flex justify-end mb-2">
-        <button type="button" onClick={() => setLang(lang === 'en' ? 'es' : 'en')} className="text-sm px-3 py-1 border rounded">
-          {lang === 'en' ? 'Español' : 'English'}
-        </button>
+        <LanguageToggle />
       </div>
-      <h1 className="text-2xl font-bold mb-4">{t.title}</h1>
+      <h1 className="text-2xl font-bold mb-4">{t('call.title')}</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <input
           type="text"
@@ -233,36 +196,35 @@ function CallForm() {
           autoComplete="off"
         />
         <div>
-          <label className="block text-sm font-medium">{t.submitter}</label>
+          <label className="block text-sm font-medium">{t('call.submitter')}</label>
           <input className="w-full border rounded p-2" value={submitter} onChange={(e) => setSubmitter(e.target.value)} required />
         </div>
         <div>
-          <label className="block text-sm font-medium">{t.equipment}</label>
+          <label className="block text-sm font-medium">{t('call.equipment')}</label>
           <input className="w-full border rounded p-2" value={equip} onChange={(e) => setEquip(e.target.value)} required />
         </div>
         <div>
-          <label className="block text-sm font-medium">{t.location}</label>
+          <label className="block text-sm font-medium">{t('call.location')}</label>
           <input className="w-full border rounded p-2" value={loc} onChange={(e) => setLoc(e.target.value)} />
         </div>
         <div>
-          <label className="block text-sm font-medium">{t.priority}</label>
+          <label className="block text-sm font-medium">{t('call.priority')}</label>
           <select className="w-full border rounded p-2" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="Critical">{t.critical}</option>
-            <option value="High">{t.high}</option>
-            <option value="Medium">{t.medium}</option>
-            <option value="Low">{t.low}</option>
+            {PRIORITIES.map((value) => (
+              <option key={value} value={value}>{valueLabel(lang, 'priority', value)}</option>
+            ))}
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium">{t.description}</label>
+          <label className="block text-sm font-medium">{t('call.description')}</label>
           <textarea className="w-full border rounded p-2" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
         </div>
         <div>
-          <label className="block text-sm font-medium">{t.photo}</label>
+          <label className="block text-sm font-medium">{t('call.photo')}</label>
           <input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
         </div>
         <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-2 rounded font-medium">
-          {loading ? t.submitting : t.submit}
+          {loading ? t('call.submitting') : t('call.submit')}
         </button>
       </form>
     </div>
@@ -271,7 +233,7 @@ function CallForm() {
 
 export default function CallPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-center">Loading...</div>}>
+    <Suspense fallback={<LoadingText className="p-6 text-center" />}>
       <CallForm />
     </Suspense>
   )

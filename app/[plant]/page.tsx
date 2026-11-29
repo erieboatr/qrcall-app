@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { PlantHome } from '@/components/plant-home'
 import { DEMO_PLANT_ID, getPlant } from '@/lib/plants'
 import { plantIconHref, plantShortName } from '@/lib/plant-icons'
 import { pageMetadata } from '@/lib/site'
@@ -42,41 +43,11 @@ export default async function PlantPage({ params }: PlantRouteProps) {
   const demoCallHref = `/call?plant=${encodeURIComponent(record.id)}&equip=${encodeURIComponent('Demo Boiler #1')}&loc=${encodeURIComponent('Mechanical Room')}`
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-      <div className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-lg">
-        <img src={logo} alt={`${record.name} logo`} className="mx-auto mb-6 h-20 w-auto" />
-        <h1 className="mb-2 text-3xl font-bold">{record.name}</h1>
-        <p className="mb-8 text-gray-600">QRcall Service Alerts</p>
-
-        <div className="space-y-3">
-          {isDemo && (
-            <a
-              href={demoCallHref}
-              className="block w-full rounded-lg bg-red-600 py-3 font-semibold text-white hover:bg-red-700"
-            >
-              Try a Demo Service Call
-            </a>
-          )}
-          <a
-            href={`/board?plant=${encodeURIComponent(record.id)}`}
-            className="block w-full rounded-lg bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700"
-          >
-            Live Status Board
-          </a>
-          <a
-            href={`/tech-signup/sms?plant=${encodeURIComponent(record.id)}`}
-            className="block w-full rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-700"
-          >
-            Tech Signup
-          </a>
-          <a
-            href={`/${record.id}/admin`}
-            className="block w-full rounded-lg bg-gray-800 py-3 font-semibold text-white hover:bg-gray-900"
-          >
-            Admin
-          </a>
-        </div>
-      </div>
-    </main>
+    <PlantHome
+      id={record.id}
+      name={record.name}
+      logo={logo}
+      demoCallHref={isDemo ? demoCallHref : null}
+    />
   )
 }

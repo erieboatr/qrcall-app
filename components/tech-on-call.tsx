@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { translateServerError, valueLabel } from "@/lib/i18n"
+import { setLang, useLang } from "@/lib/i18n/use-lang"
 
 type OpenCall = {
   id?: string | null
@@ -14,53 +16,14 @@ type OpenCall = {
   photo_url?: string | null
 }
 
-const copy = {
-  en: {
-    title: "Current Call",
-    operator: "Call submitted. A technician has been notified.",
-    heading: "Technician",
-    help: "Enter the mobile number you signed up with and your PIN. This phone will remember you.",
-    phone: "Mobile number",
-    pin: "PIN",
-    continue: "Continue",
-    working: "Saving...",
-    signedIn: "Signed in as",
-    notYou: "Not you?",
-    arrived: "Arrived",
-    needsMore: "Needs More Work",
-    note: "What additional work is needed?",
-    saveNote: "Save Additional Work Note",
-    completed: "Completed",
-  },
-  es: {
-    title: "Llamada Actual",
-    operator: "Llamada enviada. Se ha notificado a un técnico.",
-    heading: "Técnico",
-    help: "Ingrese el número con el que se registró y su PIN. Este teléfono lo recordará.",
-    phone: "Número de móvil",
-    pin: "PIN",
-    continue: "Continuar",
-    working: "Guardando...",
-    signedIn: "Sesión de",
-    notYou: "¿No es usted?",
-    arrived: "Llegué",
-    needsMore: "Necesita Más Trabajo",
-    note: "¿Qué trabajo adicional se necesita?",
-    saveNote: "Guardar Nota de Trabajo",
-    completed: "Completado",
-  },
-}
-
 export function TechOnCall({
   plantId,
   call,
-  lang,
 }: {
   plantId: string
   call: OpenCall
-  lang: "en" | "es"
 }) {
-  const t = copy[lang]
+  const { lang, t } = useLang()
   const [techName, setTechName] = useState<string | null>(null)
   const [checking, setChecking] = useState(true)
   const [phone, setPhone] = useState("")
@@ -101,15 +64,18 @@ export function TechOnCall({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, pin, plantId }),
       })
-      const body = (await response.json()) as { name?: string; error?: string }
+      const body = (await response.json()) as { name?: string; language?: string; error?: string }
       if (!response.ok || !body.name) {
-        setError(body.error || "Could not sign in.")
+        setError(translateServerError(lang, body.error, "tech.signInFailed"))
         return
       }
+      // A technician who saved Spanish at signup gets Spanish on this phone. English is never
+      // forced, because "en" is also what the signup form saved before it spoke Spanish.
+      if (body.language === "es") setLang("es")
       setTechName(body.name)
       setPin("")
     } catch {
-      setError("Could not sign in.")
+      setError(t("tech.signInFailed"))
     } finally {
       setBusy(false)
     }
@@ -132,7 +98,7 @@ export function TechOnCall({
       })
       const body = (await response.json()) as { status?: string; error?: string }
       if (!response.ok || !body.status) {
-        setError(body.error || "Update failed.")
+        setError(translateServerError(lang, body.error, "tech.updateFailed"))
         return
       }
       setStatus(body.status)
@@ -141,7 +107,7 @@ export function TechOnCall({
         setNote("")
       }
     } catch {
-      setError("Update failed.")
+      setError(t("tech.updateFailed"))
     } finally {
       setBusy(false)
     }
@@ -149,26 +115,26 @@ export function TechOnCall({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-4">{t.title}</h1>
+      <h1 className="text-2xl font-bold mb-4">{t("tech.title")}</h1>
       <div className="bg-white border rounded p-4 space-y-2">
         <div>
           <strong>{call.equipment_name}</strong>
           {call.location ? ` — ${call.location}` : ""}
         </div>
         <div>
-          {call.priority} • {status}
+          {valueLabel(lang, "priority", call.priority)} • {valueLabel(lang, "status", status)}
         </div>
         {call.description ? <div>{call.description}</div> : null}
         {workNotes ? (
           <div className="text-sm whitespace-pre-wrap border-l-4 border-orange-500 pl-2">{workNotes}</div>
         ) : null}
-        {call.submitter_name ? <div className="text-sm">Submitted by: {call.submitter_name}</div> : null}
-        {call.photo_url ? <img src={call.photo_url} alt="issue" className="mt-2 max-h-40 rounded" /> : null}
+        {call.submitter_name ? <div className="text-sm">{t("tech.submittedBy", { name: call.submitter_name })}</div> : null}
+        {call.photo_url ? <img src={call.photo_url} alt={t("common.issuePhotoAlt")} className="mt-2 max-h-40 rounded" /> : null}
 
         {techName ? (
           <div className="space-y-3 pt-3">
             <p className="text-sm text-gray-700">
-              {t.signedIn} {techName}
+              {t("tech.signedIn")} {techName}
             </p>
             {error ? <p className="text-sm text-red-700">{error}</p> : null}
             {(status === "Waiting" || status === "Open") && (
@@ -178,7 +144,7 @@ export function TechOnCall({
                 onClick={() => act("arrived")}
                 className="w-full bg-blue-600 text-white py-3 rounded font-medium disabled:opacity-50"
               >
-                {busy ? t.working : t.arrived}
+                {busy ? t("tech.working") : t("tech.arrived")}
               </button>
             )}
             {(status === "Arrived" || status === "Needs More Work") && (
@@ -189,12 +155,12 @@ export function TechOnCall({
                   onClick={() => setAskingNote(true)}
                   className="w-full bg-orange-600 text-white py-3 rounded font-medium disabled:opacity-50"
                 >
-                  {t.needsMore}
+                  {t("tech.needsMore")}
                 </button>
                 {askingNote ? (
                   <>
                     <textarea
-                      placeholder={t.note}
+                      placeholder={t("tech.note")}
                       value={note}
                       onChange={(event) => setNote(event.target.value)}
                       className="w-full border rounded p-2"
@@ -206,7 +172,7 @@ export function TechOnCall({
                       onClick={() => act("needs_more", note.trim())}
                       className="w-full bg-orange-700 text-white py-3 rounded font-medium disabled:opacity-50"
                     >
-                      {t.saveNote}
+                      {t("tech.saveNote")}
                     </button>
                   </>
                 ) : null}
@@ -216,24 +182,24 @@ export function TechOnCall({
                   onClick={() => act("complete")}
                   className="w-full bg-green-600 text-white py-3 rounded font-medium disabled:opacity-50"
                 >
-                  {busy ? t.working : t.completed}
+                  {busy ? t("tech.working") : t("tech.completed")}
                 </button>
               </>
             )}
             <button type="button" onClick={signOut} className="text-sm text-gray-600 underline">
-              {t.notYou}
+              {t("tech.notYou")}
             </button>
           </div>
         ) : (
           <div className="pt-3 space-y-3">
-            <p className="text-sm text-gray-700">{t.operator}</p>
+            <p className="text-sm text-gray-700">{t("tech.operator")}</p>
             {!checking && (
               <form onSubmit={signIn} className="border-t pt-3 space-y-2">
-                <h2 className="font-semibold">{t.heading}</h2>
-                <p className="text-sm text-gray-600">{t.help}</p>
+                <h2 className="font-semibold">{t("tech.heading")}</h2>
+                <p className="text-sm text-gray-600">{t("tech.help")}</p>
                 {error ? <p className="text-sm text-red-700">{error}</p> : null}
                 <label className="block text-sm font-medium">
-                  {t.phone}
+                  {t("tech.phone")}
                   <input
                     type="tel"
                     value={phone}
@@ -244,7 +210,7 @@ export function TechOnCall({
                   />
                 </label>
                 <label className="block text-sm font-medium">
-                  {t.pin}
+                  {t("tech.pin")}
                   <input
                     type="password"
                     inputMode="numeric"
@@ -260,7 +226,7 @@ export function TechOnCall({
                   disabled={busy}
                   className="w-full bg-gray-800 text-white py-3 rounded font-medium disabled:opacity-50"
                 >
-                  {busy ? t.working : t.continue}
+                  {busy ? t("tech.working") : t("tech.continue")}
                 </button>
               </form>
             )}
