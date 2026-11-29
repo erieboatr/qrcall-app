@@ -3,6 +3,10 @@
 import { Suspense, useEffect, useState } from "react"
 import { createClient } from "@supabase/supabase-js"
 import { useSearchParams } from "next/navigation"
+import { LanguageToggle } from "@/components/language-toggle"
+import { LoadingText } from "@/components/loading-text"
+import { formatDateTime, valueLabel } from "@/lib/i18n"
+import { useLang } from "@/lib/i18n/use-lang"
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -38,6 +42,7 @@ function technicianName(row: {
 
 function BoardContent() {
   const searchParams = useSearchParams()
+  const { lang, t } = useLang()
   const plant = searchParams.get("plant") || "QRcall"
   const [calls, setCalls] = useState<Call[]>([])
   const [onDuty, setOnDuty] = useState<string[]>([])
@@ -151,12 +156,15 @@ function BoardContent() {
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6">
       <div className="flex items-center justify-between mb-8">
-        <img src={logoUrl} alt="logo" className="h-16 object-contain" />
+        <img src={logoUrl} alt={t("common.logoAlt")} className="h-16 object-contain" />
         <div className="text-right">
-          <h1 className="text-4xl font-bold">Live Status Board</h1>
-          <p className="text-xl text-gray-300">Plant: {plant}</p>
+          <div className="mb-2 flex justify-end">
+            <LanguageToggle className="text-white border-gray-500" />
+          </div>
+          <h1 className="text-4xl font-bold">{t("board.title")}</h1>
+          <p className="text-xl text-gray-300">{t("board.plant", { plant })}</p>
           <p className="text-lg text-gray-400">
-            On duty: {onDuty.length > 0 ? onDuty.join(", ") : "No one currently scheduled"}
+            {t("board.onDuty", { names: onDuty.length > 0 ? onDuty.join(", ") : t("board.nobodyScheduled") })}
           </p>
         </div>
       </div>
@@ -164,7 +172,7 @@ function BoardContent() {
       <div className="space-y-4">
         {calls.length === 0 && (
           <div className="text-center text-3xl text-gray-400 py-20">
-            No open service calls
+            {t("board.noCalls")}
           </div>
         )}
 
@@ -179,7 +187,7 @@ function BoardContent() {
               <div className="text-3xl font-bold">{call.equipment_name}</div>
               <div className="text-xl text-gray-300">{call.location}</div>
               <div className="text-lg mt-1 font-semibold">
-                {call.priority} • {call.status}
+                {valueLabel(lang, "priority", call.priority)} • {valueLabel(lang, "status", call.status)}
               </div>
 
               {call.description && !(call.status === "Needs More Work" && !call.work_notes) && (
@@ -190,14 +198,14 @@ function BoardContent() {
                 (call.status === "Needs More Work" && call.description && !call.work_notes)) && (
                 <div className="mt-3 p-4 bg-orange-900/60 border-l-4 border-orange-500 rounded-r-lg">
                   <div className="text-sm font-bold text-orange-300 uppercase tracking-wide">
-                    Needs Additional Work
+                    {t("board.needsAdditional")}
                   </div>
                   <div className="mt-1 text-white text-lg whitespace-pre-wrap">
                     {call.work_notes?.trim() || call.description}
                   </div>
                   {call.updated_at && (
                     <div className="text-xs text-orange-200 mt-2">
-                      Updated: {new Date(call.updated_at).toLocaleString()}
+                      {t("board.updated", { time: formatDateTime(lang, call.updated_at) })}
                     </div>
                   )}
                 </div>
@@ -208,37 +216,37 @@ function BoardContent() {
                   <a href={call.photo_url} target="_blank" rel="noopener noreferrer">
                     <img
                       src={call.photo_url}
-                      alt="Issue photo"
+                      alt={t("board.photoAlt")}
                       className="max-h-40 rounded border border-gray-600 hover:opacity-90"
                     />
                   </a>
-                  <div className="text-xs text-gray-400 mt-1">Click photo to enlarge</div>
+                  <div className="text-xs text-gray-400 mt-1">{t("board.enlarge")}</div>
                 </div>
               )}
 
               {call.submitter_name && (
                 <div className="text-sm mt-2 text-gray-400">
-                  Submitted by: {call.submitter_name}
+                  {t("board.submittedBy", { name: call.submitter_name })}
                 </div>
               )}
             </div>
 
             <div className="text-right text-base text-gray-300 min-w-[220px]">
               <div>
-                <span className="text-gray-400">Submitted:</span><br />
-                {call.submitted_at ? new Date(call.submitted_at).toLocaleString() : "—"}
+                <span className="text-gray-400">{t("board.submitted")}</span><br />
+                {call.submitted_at ? formatDateTime(lang, call.submitted_at) : "—"}
               </div>
               {call.arrived_at && (
                 <div className="mt-2">
-                  <span className="text-gray-400">Arrived:</span><br />
-                  {new Date(call.arrived_at).toLocaleString()}
+                  <span className="text-gray-400">{t("board.arrived")}</span><br />
+                  {formatDateTime(lang, call.arrived_at)}
                   {call.arrived_by_name ? ` · ${call.arrived_by_name}` : ""}
                 </div>
               )}
               {call.status === "Needs More Work" && call.updated_at && (
                 <div className="mt-2">
-                  <span className="text-gray-400">More Work:</span><br />
-                  {new Date(call.updated_at).toLocaleString()}
+                  <span className="text-gray-400">{t("board.moreWork")}</span><br />
+                  {formatDateTime(lang, call.updated_at)}
                 </div>
               )}
             </div>
@@ -251,7 +259,7 @@ function BoardContent() {
 
 export default function BoardPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-900 text-white flex items-center justify-center text-2xl">Loading board…</div>}>
+    <Suspense fallback={<LoadingText messageKey="board.loading" className="min-h-screen bg-gray-900 text-white flex items-center justify-center text-2xl" />}>
       <BoardContent />
     </Suspense>
   )

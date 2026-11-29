@@ -4,6 +4,10 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@supabase/supabase-js'
 import { joinPlant, supabaseJoinDb } from '@/lib/tech-join'
+import { LanguageToggle } from '@/components/language-toggle'
+import { Rich } from '@/components/rich'
+import { isLang } from '@/lib/i18n'
+import { setLang, useLang } from '@/lib/i18n/use-lang'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,7 +20,12 @@ export default function SignupForm({ plantId }: { plantId: string }) {
   const [logoUrl, setLogoUrl] = useState('/logo.png')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
-  const [language, setLanguage] = useState('en')
+  const { lang, t } = useLang()
+  // The Language box follows the screen language, and changing it changes the screen too.
+  const language = lang
+  const setLanguage = (value: string) => {
+    if (isLang(value)) setLang(value)
+  }
   const [consent, setConsent] = useState(false)
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
@@ -39,7 +48,7 @@ export default function SignupForm({ plantId }: { plantId: string }) {
     setError('')
   
     if (!consent) {
-      setError('You must agree to receive messages.')
+      setError(t('signup.consentRequired'))
       return
     }
   
@@ -58,7 +67,7 @@ export default function SignupForm({ plantId }: { plantId: string }) {
 
     if (!result.ok) {
       setLoading(false)
-      setError(result.message)
+      setError(result.reason === 'other-plant' ? t('signup.otherPlant') : result.message)
       return
     }
 
@@ -82,10 +91,10 @@ export default function SignupForm({ plantId }: { plantId: string }) {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-xl shadow p-8 max-w-md text-center">
           <Link href="/">
-            <img src={logoUrl} alt="logo" className="h-16 mx-auto mb-4" />
+            <img src={logoUrl} alt={t('common.logoAlt')} className="h-16 mx-auto mb-4" />
           </Link>
-          <h1 className="text-2xl font-bold mb-2 text-gray-900">You’re Signed Up</h1>
-          <p className="text-gray-700">You will now receive service call alerts when you are on duty.</p>
+          <h1 className="text-2xl font-bold mb-2 text-gray-900">{t('signup.doneTitle')}</h1>
+          <p className="text-gray-700">{t('signup.doneBody')}</p>
         </div>
       </div>
     )
@@ -94,19 +103,22 @@ export default function SignupForm({ plantId }: { plantId: string }) {
   return (
     <div className="min-h-screen bg-gray-50 py-10 px-4">
       <div className="max-w-md mx-auto bg-white rounded-xl shadow p-6">
+        <div className="mb-2 flex justify-end">
+          <LanguageToggle />
+        </div>
         <div className="text-center mb-6">
           <Link href="/">
-            <img src={logoUrl} alt={`${plantName} logo`} className="h-16 mx-auto" />
+            <img src={logoUrl} alt={t('plant.logoAlt', { name: plantName })} className="h-16 mx-auto" />
           </Link>
-          <h1 className="text-2xl font-bold mt-4 text-gray-900">Join QRcall Alerts</h1>
+          <h1 className="text-2xl font-bold mt-4 text-gray-900">{t('signup.title')}</h1>
           <p className="text-gray-700 text-sm mt-1">
-            Receive service-call alerts when equipment needs attention. Only on-duty technicians are notified.
+            {t('signup.intro')}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label htmlFor="tech-name" className="block text-sm font-medium mb-1 text-gray-800">Your Name</label>
+            <label htmlFor="tech-name" className="block text-sm font-medium mb-1 text-gray-800">{t('signup.name')}</label>
             <input
               id="tech-name"
               name="name"
@@ -120,7 +132,7 @@ export default function SignupForm({ plantId }: { plantId: string }) {
           </div>
 
           <div>
-            <label htmlFor="tech-phone" className="block text-sm font-medium mb-1 text-gray-800">Mobile Number</label>
+            <label htmlFor="tech-phone" className="block text-sm font-medium mb-1 text-gray-800">{t('signup.phone')}</label>
             <input
               id="tech-phone"
               name="phone"
@@ -135,7 +147,7 @@ export default function SignupForm({ plantId }: { plantId: string }) {
           </div>
 
           <div>
-            <label htmlFor="tech-language" className="block text-sm font-medium mb-1 text-gray-800">Language</label>
+            <label htmlFor="tech-language" className="block text-sm font-medium mb-1 text-gray-800">{t('signup.language')}</label>
             <select
               id="tech-language"
               name="language"
@@ -149,8 +161,8 @@ export default function SignupForm({ plantId }: { plantId: string }) {
           </div>
 
           <div className="border border-gray-300 rounded-lg p-4 bg-gray-50">
-            <h2 className="font-semibold text-gray-900">Communication Preferences</h2>
-            <p className="text-sm text-gray-700 mb-3">How and why do you prefer we contact you.</p>
+            <h2 className="font-semibold text-gray-900">{t('signup.prefsTitle')}</h2>
+            <p className="text-sm text-gray-700 mb-3">{t('signup.prefsHelp')}</p>
 
             <label htmlFor="sms-consent" className="flex items-start gap-2 cursor-pointer">
               <input
@@ -162,15 +174,15 @@ export default function SignupForm({ plantId }: { plantId: string }) {
                 className="mt-1"
               />
               <div className="text-sm text-gray-900">
-                <span className="font-medium">Service Communications</span>
+                <span className="font-medium">{t('signup.consentTitle')}</span>
                 <div className="mt-1 font-bold">
-                  By checking this box, you agree to receive service communications via SMS notifications from <strong>QRcall</strong>.
+                  <Rich text={t('signup.consentIntro')} />
                   <ul className="list-disc ml-5 mt-2 space-y-1 font-bold">
-                    <li>These messages may include important information about equipment service calls.</li>
-                    <li>Message frequency may vary.</li>
-                    <li>Message and data rates may apply.</li>
-                    <li>Your mobile phone number will not be sold or shared with third parties for promotional or marketing purposes.</li>
-                    <li>Reply STOP to opt out. Reply HELP for help.</li>
+                    <li>{t('signup.consent1')}</li>
+                    <li>{t('signup.consent2')}</li>
+                    <li>{t('signup.consent3')}</li>
+                    <li>{t('signup.consent4')}</li>
+                    <li>{t('signup.consent5')}</li>
                   </ul>
                 </div>
               </div>
@@ -184,14 +196,14 @@ export default function SignupForm({ plantId }: { plantId: string }) {
             disabled={loading}
             className="w-full bg-red-600 text-white py-3 rounded-lg font-semibold disabled:opacity-50"
           >
-            {loading ? 'Submitting…' : 'SUBSCRIBE'}
+            {loading ? t('signup.submitting') : t('signup.submit')}
           </button>
         </form>
 
         <div className="mt-6 text-center text-sm">
-          <Link href="/privacy" className="text-red-600 hover:underline font-medium">Privacy Policy</Link>
+          <Link href="/privacy" className="text-red-600 hover:underline font-medium">{t('signup.privacy')}</Link>
           <span className="mx-2 text-gray-400">|</span>
-          <Link href="/terms" className="text-red-600 hover:underline font-medium">Terms of Service</Link>
+          <Link href="/terms" className="text-red-600 hover:underline font-medium">{t('signup.terms')}</Link>
         </div>
       </div>
     </div>
