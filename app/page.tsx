@@ -126,6 +126,12 @@ export default function HomePage() {
             </a>
           </p>
           <p>Phone: +1 (216) 200-3264</p>
+          <p>
+            Questions line:{' '}
+            <a href="tel:+14405772255" className="text-red-600">
+              440-5-QRCALL · (440) 577-2255
+            </a>
+          </p>
         </div>
       </section>
     </MarketingShell>
