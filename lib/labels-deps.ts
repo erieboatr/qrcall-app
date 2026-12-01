@@ -1,8 +1,9 @@
 import { checkAdmin, type AdminDeps } from "./admin-handlers"
 import { productionAdminDeps } from "./admin-deps"
 import { createAdminClient } from "./tech-deps"
+import { missingAssetCodeColumn } from "./equipment"
 
-export type EquipmentRow = { id: string; name: string | null; location: string | null }
+export type EquipmentRow = { id: string; name: string | null; location: string | null; asset_code?: string | null }
 
 /**
  * May the person with these request headers print labels for this plant?
@@ -27,12 +28,16 @@ export async function canPrintLabels(
 export async function listEquipment(plantId: string): Promise<EquipmentRow[]> {
   const client = createAdminClient()
   if (!client) throw new Error("SUPABASE_SERVICE_ROLE_KEY missing")
-  const { data, error } = await client
-    .from("equipment")
-    .select("id, name, location")
-    .eq("plant_id", plantId)
-    .order("location", { ascending: true, nullsFirst: false })
-    .order("name", { ascending: true })
+  const read = (columns: string) =>
+    client
+      .from("equipment")
+      .select(columns)
+      .eq("plant_id", plantId)
+      .order("location", { ascending: true, nullsFirst: false })
+      .order("name", { ascending: true })
+  let { data, error } = await read("id, name, location, asset_code")
+  // Before the asset-code SQL is run, the column is missing: still print labels without it.
+  if (error && missingAssetCodeColumn(error)) ({ data, error } = await read("id, name, location"))
   if (error) throw new Error(error.message)
-  return (data ?? []) as EquipmentRow[]
+  return (data ?? []) as unknown as EquipmentRow[]
 }

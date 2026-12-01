@@ -73,6 +73,7 @@ function AdminContent() {
   const [techPhone, setTechPhone] = useState('')
   const [equipName, setEquipName] = useState('')
   const [equipLoc, setEquipLoc] = useState('')
+  const [equipAsset, setEquipAsset] = useState('')
   const [message, setMessage] = useState('')
   const [demoLeads, setDemoLeads] = useState<DemoLead[]>([])
   const [leadsError, setLeadsError] = useState('')
@@ -241,12 +242,13 @@ function AdminContent() {
 
   async function addEquipment(e: React.FormEvent) {
     e.preventDefault()
-    const result = await api('/api/admin/plant', { plantId: plant, action: 'addEquipment', name: equipName, location: equipLoc })
+    const result = await api('/api/admin/plant', { plantId: plant, action: 'addEquipment', name: equipName, location: equipLoc, assetCode: equipAsset })
     if (!result.ok && handleAuthFailure(result.status)) return
     setMessage(result.data.error || result.data.message || 'Equipment added')
     if (result.ok) {
       setEquipName('')
       setEquipLoc('')
+      setEquipAsset('')
     }
   }
 
@@ -501,6 +503,7 @@ function AdminContent() {
         <p className="text-xs text-gray-500">Will be added to plant: {plant}</p>
         <input className="w-full border p-2" placeholder="Equipment name" value={equipName} onChange={e => setEquipName(e.target.value)} required />
         <input className="w-full border p-2" placeholder="Location" value={equipLoc} onChange={e => setEquipLoc(e.target.value)} />
+        <input className="w-full border p-2" placeholder="Asset code (optional)" value={equipAsset} onChange={e => setEquipAsset(e.target.value)} />
         <button className="bg-blue-600 text-white px-4 py-2 rounded">Add Equipment</button>
       </form>
 

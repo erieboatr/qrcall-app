@@ -140,3 +140,21 @@ test("only that plant's admin or the owner can open the label page", async () =>
   assert.equal((await canPrintLabels("ppi", cookieFor("plant", "ppi", 2), deps())).ok, false, "old password session")
   assert.equal((await canPrintLabels("acme", cookieFor("owner", null, 1), deps())).ok, true)
 })
+
+test("asset codes go in the QR link as id (old PPI sticker format) and print as #code", () => {
+  const url = new URL(equipmentCallUrl("ppi", "CVP Bag sealer", "FC Processing", " 323.0 "))
+  assert.deepEqual([...url.searchParams.keys()], ["plant", "equip", "id", "loc"])
+  assert.equal(url.searchParams.get("id"), "323")
+  assert.equal(new URL(equipmentCallUrl("acme", "Press", null, "AB-12/7")).searchParams.get("id"), "AB-12/7")
+  assert.equal(new URL(equipmentCallUrl("ppi", "Filler", "Repack", "  ")).searchParams.has("id"), false)
+  assert.equal(new URL(equipmentCallUrl("ppi", "Filler", "Repack", null)).searchParams.has("id"), false)
+
+  const items = buildLabelItems("ppi", [
+    { id: "a", name: "CVP Bag sealer", location: "FC Processing", asset_code: "323" },
+    { id: "b", name: "Door Foamer # 3", location: "Finished Goods Man Door NE", asset_code: null },
+    { id: "c", name: "Galaxy #2", location: "Maintenance" },
+  ])
+  assert.deepEqual(items.map((i) => i.assetCode), ["323", null, null])
+  assert.equal(new URL(items[0].url).searchParams.get("id"), "323")
+  assert.equal(new URL(items[1].url).searchParams.has("id"), false)
+})

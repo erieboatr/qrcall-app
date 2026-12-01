@@ -29,6 +29,7 @@ type Call = {
   work_notes?: string | null
   arrived_by_name?: string | null
   completed_by_name?: string | null
+  asset_code?: string | null
 }
 
 function technicianName(row: {
@@ -185,7 +186,10 @@ function BoardContent() {
 
             <div className="flex-1">
               <div className="text-3xl font-bold">{call.equipment_name}</div>
-              <div className="text-xl text-gray-300">{call.location}</div>
+              <div className="text-xl text-gray-300">
+                {call.location}
+                {call.asset_code ? <span className="ml-2">#{call.asset_code}</span> : null}
+              </div>
               <div className="text-lg mt-1 font-semibold">
                 {valueLabel(lang, "priority", call.priority)} • {valueLabel(lang, "status", call.status)}
               </div>

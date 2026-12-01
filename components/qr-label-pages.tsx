@@ -23,8 +23,12 @@ function QrSvg({ item, spec }: { item: LabelItem; spec: LabelFormatSpec }) {
 }
 
 function Loc({ item }: { item: LabelItem }) {
-  if (!item.location) return null
-  return <div className="qr-loc">Loc: {item.location}</div>
+  return (
+    <>
+      {item.location ? <div className="qr-loc">Loc: {item.location}</div> : null}
+      {item.assetCode ? <div className="qr-asset">#{item.assetCode}</div> : null}
+    </>
+  )
 }
 
 /**
