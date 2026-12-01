@@ -462,6 +462,9 @@ function PlantAdmin() {
             <p className="text-gray-600 mb-6">Manage technicians and schedules.</p>
           </div>
           <div className="flex items-center gap-3 text-sm">
+            <a href={`/${encodeURIComponent(plantId)}/admin/labels`} className="underline text-gray-600">
+              Print QR labels
+            </a>
             {signedInAs === "owner" && (
               <a href={`/admin?plant=${encodeURIComponent(plantId)}`} className="underline text-gray-600">
                 Owner console
