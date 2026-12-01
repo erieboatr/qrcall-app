@@ -3,6 +3,7 @@ import { checkAdmin, AdminSetupError, type AdminDeps, type AdminOverride, type A
 import type { AdminGate } from "./admin-auth"
 import { createAdminClient } from "./tech-deps"
 import { joinPlant, supabaseJoinDb } from "./tech-join"
+import { missingAssetCodeColumn } from "./equipment"
 
 type DbError = { message?: string; code?: string } | null
 
@@ -200,9 +201,41 @@ export function productionAdminDeps(): AdminDeps {
       const { error } = await db().from("technicians").delete().eq("id", technicianId)
       check(error)
     },
-    async addEquipment(plantId, name, location) {
-      const { error } = await db().from("equipment").insert({ name, location, plant_id: plantId })
+    async listEquipment(plantId) {
+      const read = (columns: string) =>
+        db()
+          .from("equipment")
+          .select(columns)
+          .eq("plant_id", plantId)
+          .order("location", { ascending: true, nullsFirst: false })
+          .order("name", { ascending: true })
+      let { data, error } = await read("id, name, location, asset_code")
+      // Before the asset-code SQL is run the column is missing: still list the machines.
+      if (error && missingAssetCodeColumn(error)) ({ data, error } = await read("id, name, location"))
       check(error)
+      return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
+        id: row.id as string,
+        name: (row.name as string) || "",
+        location: text(row.location),
+        asset_code: text(row.asset_code),
+      }))
+    },
+    async addEquipment(plantId, item) {
+      const { error } = await db().from("equipment").insert({ ...item, plant_id: plantId })
+      if (error?.code === "23505") return "duplicate"
+      check(error)
+      return null
+    },
+    async updateEquipment(plantId, id, item) {
+      const { data, error } = await db().from("equipment").update(item).eq("id", id).eq("plant_id", plantId).select("id")
+      if (error?.code === "23505") return "duplicate"
+      check(error)
+      return Array.isArray(data) && data.length === 1 ? null : "missing"
+    },
+    async deleteEquipment(plantId, id) {
+      const { data, error } = await db().from("equipment").delete().eq("id", id).eq("plant_id", plantId).select("id")
+      check(error)
+      return Array.isArray(data) && data.length === 1
     },
     async joinTechnician(plantId, name, phone) {
       return joinPlant(supabaseJoinDb(db()), { name, phone, plantId, addOnly: true })

@@ -103,6 +103,7 @@ export function QrLabelPrinter({
                     <span>
                       {item.name}
                       {item.location ? <span className="text-gray-500"> · {item.location}</span> : null}
+                      {item.assetCode ? <span className="text-gray-500"> · #{item.assetCode}</span> : null}
                     </span>
                   </label>
                 ))}

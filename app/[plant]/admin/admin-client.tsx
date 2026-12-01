@@ -38,6 +38,17 @@ type Tech = {
   active: boolean
 }
 
+type Equipment = {
+  id: string
+  name: string
+  location: string | null
+  asset_code: string | null
+}
+
+type EquipmentDraft = { name: string; location: string; assetCode: string }
+
+const EMPTY_EQUIPMENT: EquipmentDraft = { name: "", location: "", assetCode: "" }
+
 type ScheduleRow = {
   technician_id: string
   day_of_week: number
@@ -83,6 +94,13 @@ function PlantAdmin() {
   const [pinDrafts, setPinDrafts] = useState<Record<string, string>>({})
   const [pinMessage, setPinMessage] = useState("")
   const [pinSaving, setPinSaving] = useState("")
+  const [equipment, setEquipment] = useState<Equipment[]>([])
+  const [newEquipment, setNewEquipment] = useState<EquipmentDraft>(EMPTY_EQUIPMENT)
+  const [editingEquipment, setEditingEquipment] = useState<string | null>(null)
+  const [equipmentDraft, setEquipmentDraft] = useState<EquipmentDraft>(EMPTY_EQUIPMENT)
+  const [equipmentMessage, setEquipmentMessage] = useState("")
+  const [equipmentFilter, setEquipmentFilter] = useState("")
+  const [equipmentSaving, setEquipmentSaving] = useState(false)
 
   useEffect(() => {
     if (!plantId) return
@@ -162,6 +180,52 @@ function PlantAdmin() {
     setTechSchedules(byTech)
 
     setOverrides(result.data.overrides || [])
+    loadEquipment()
+  }
+
+  async function loadEquipment() {
+    const result = await adminApi<{ equipment?: Equipment[] }>("/api/admin/plant", { plantId, action: "listEquipment" })
+    if (!result.ok) {
+      if (!signedOut(result.status)) setEquipmentMessage(result.data.error || "Could not load equipment.")
+      return
+    }
+    setEquipment(result.data.equipment || [])
+  }
+
+  async function equipmentAction(body: Record<string, unknown>): Promise<boolean> {
+    setEquipmentSaving(true)
+    setEquipmentMessage("")
+    const result = await adminApi("/api/admin/plant", { plantId, ...body })
+    setEquipmentSaving(false)
+    if (!result.ok && signedOut(result.status)) return false
+    setEquipmentMessage(result.data.error || result.data.message || (result.ok ? "Saved." : "Could not save."))
+    if (result.ok) await loadEquipment()
+    return result.ok
+  }
+
+  async function addEquipment(e: React.FormEvent) {
+    e.preventDefault()
+    if (await equipmentAction({ action: "addEquipment", ...newEquipment })) setNewEquipment(EMPTY_EQUIPMENT)
+  }
+
+  function startEditEquipment(item: Equipment) {
+    setEditingEquipment(item.id)
+    setEquipmentDraft({ name: item.name, location: item.location || "", assetCode: item.asset_code || "" })
+    setEquipmentMessage("")
+  }
+
+  async function saveEquipment(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editingEquipment) return
+    if (await equipmentAction({ action: "updateEquipment", equipmentId: editingEquipment, ...equipmentDraft })) {
+      setEditingEquipment(null)
+    }
+  }
+
+  async function deleteEquipment(item: Equipment) {
+    const label = [item.name, item.location, item.asset_code ? `#${item.asset_code}` : ""].filter(Boolean).join(" · ")
+    if (!confirm(`Delete ${label}? Its past service calls are kept. Its printed QR label still opens the call form.`)) return
+    await equipmentAction({ action: "deleteEquipment", equipmentId: item.id })
   }
 
   async function tryUnlock(e: React.FormEvent) {
@@ -459,7 +523,7 @@ function PlantAdmin() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold mb-1">{plantName} Admin</h1>
-            <p className="text-gray-600 mb-6">Manage technicians and schedules.</p>
+            <p className="text-gray-600 mb-6">Manage technicians, equipment and schedules.</p>
           </div>
           <div className="flex items-center gap-3 text-sm">
             <a href={`/${encodeURIComponent(plantId)}/admin/labels`} className="underline text-gray-600">
@@ -508,6 +572,118 @@ function PlantAdmin() {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mb-8 border rounded-lg p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Equipment ({equipment.length})</h2>
+            <a href={`/${encodeURIComponent(plantId)}/admin/labels`} className="text-sm underline text-gray-600">
+              Print QR labels
+            </a>
+          </div>
+          <p className="text-sm text-gray-600">
+            Each machine gets its own QR label. The asset code is optional; it prints as #code on the label.
+          </p>
+          <form onSubmit={addEquipment} className="grid gap-2 sm:grid-cols-4">
+            <input
+              className="border rounded p-2 text-sm"
+              placeholder="Equipment name"
+              value={newEquipment.name}
+              onChange={(e) => setNewEquipment((d) => ({ ...d, name: e.target.value }))}
+              required
+            />
+            <input
+              className="border rounded p-2 text-sm"
+              placeholder="Location"
+              value={newEquipment.location}
+              onChange={(e) => setNewEquipment((d) => ({ ...d, location: e.target.value }))}
+            />
+            <input
+              className="border rounded p-2 text-sm"
+              placeholder="Asset code (optional)"
+              value={newEquipment.assetCode}
+              onChange={(e) => setNewEquipment((d) => ({ ...d, assetCode: e.target.value }))}
+            />
+            <button disabled={equipmentSaving} className="bg-green-600 text-white px-3 py-2 rounded text-sm disabled:opacity-50">
+              + Add equipment
+            </button>
+          </form>
+          {equipmentMessage && <p className="text-sm text-gray-700">{equipmentMessage}</p>}
+          {equipment.length > 8 && (
+            <input
+              className="w-full border rounded p-2 text-sm"
+              placeholder="Search equipment"
+              value={equipmentFilter}
+              onChange={(e) => setEquipmentFilter(e.target.value)}
+            />
+          )}
+          {equipment.length === 0 ? (
+            <p className="text-sm text-gray-500">No equipment yet.</p>
+          ) : (
+            <div className="max-h-[28rem] overflow-y-auto divide-y border rounded">
+              {equipment
+                .filter((item) => {
+                  const q = equipmentFilter.trim().toLowerCase()
+                  if (!q) return true
+                  return [item.name, item.location, item.asset_code].some((v) => (v || "").toLowerCase().includes(q))
+                })
+                .map((item) =>
+                  editingEquipment === item.id ? (
+                    <form key={item.id} onSubmit={saveEquipment} className="grid gap-2 p-2 sm:grid-cols-5 bg-gray-50">
+                      <input
+                        className="border rounded p-2 text-sm sm:col-span-2"
+                        aria-label="Equipment name"
+                        value={equipmentDraft.name}
+                        onChange={(e) => setEquipmentDraft((d) => ({ ...d, name: e.target.value }))}
+                        required
+                      />
+                      <input
+                        className="border rounded p-2 text-sm"
+                        aria-label="Location"
+                        placeholder="Location"
+                        value={equipmentDraft.location}
+                        onChange={(e) => setEquipmentDraft((d) => ({ ...d, location: e.target.value }))}
+                      />
+                      <input
+                        className="border rounded p-2 text-sm"
+                        aria-label="Asset code"
+                        placeholder="Asset code"
+                        value={equipmentDraft.assetCode}
+                        onChange={(e) => setEquipmentDraft((d) => ({ ...d, assetCode: e.target.value }))}
+                      />
+                      <div className="flex gap-2">
+                        <button disabled={equipmentSaving} className="bg-gray-800 text-white px-3 py-2 rounded text-sm disabled:opacity-50">
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setEditingEquipment(null)} className="border px-3 py-2 rounded text-sm">
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div key={item.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                      <div className="min-w-0">
+                        <span className="font-medium">{item.name}</span>
+                        {item.location && <span className="text-gray-500 ml-2">{item.location}</span>}
+                        {item.asset_code && <span className="text-gray-500 ml-2">#{item.asset_code}</span>}
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button type="button" onClick={() => startEditEquipment(item)} className="text-xs border rounded px-2 py-1">
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteEquipment(item)}
+                          className="text-xs border border-red-300 text-red-700 rounded px-2 py-1"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  )
+                )}
             </div>
           )}
         </div>

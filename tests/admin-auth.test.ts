@@ -28,10 +28,12 @@ import {
   type PasswordRecord,
 } from "../lib/admin-handlers"
 import { signSession, verifySession } from "../lib/tech-auth"
+import type { EquipmentInput, EquipmentRecord } from "../lib/equipment"
 
 const SECRET = "test-session-secret"
 const TECH_PPI = "11111111-1111-4111-8111-111111111111"
 const TECH_ACME = "22222222-2222-4222-8222-222222222222"
+const EQUIP_ACME = "33333333-3333-4333-8333-333333333333"
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
 
 // ---------- in-memory fake database ----------
@@ -58,6 +60,13 @@ function fakeDeps(options: { secret?: string | null; now?: number } = {}) {
   ])
   const schedules: AdminSchedule[] = []
   const log: string[] = []
+  const equipment: (EquipmentRecord & { plant: string })[] = [
+    { id: EQUIP_ACME, plant: "acme", name: "Press 1", location: "Line 1", asset_code: "A-1" },
+  ]
+  const sameMachine = (a: EquipmentInput, b: EquipmentInput) =>
+    a.name.toLowerCase() === b.name.toLowerCase() &&
+    (a.location ?? "").toLowerCase() === (b.location ?? "").toLowerCase() &&
+    (a.asset_code ?? "") === (b.asset_code ?? "")
 
   const deps: AdminDeps = {
     secret: options.secret === undefined ? SECRET : options.secret,
@@ -129,8 +138,30 @@ function fakeDeps(options: { secret?: string | null; now?: number } = {}) {
     async deleteTechnician(id) {
       log.push(`delete ${id}`)
     },
-    async addEquipment(id, name) {
-      log.push(`equipment ${id} ${name}`)
+    async listEquipment(plantId) {
+      return equipment.filter((e) => e.plant === plantId).map(({ id, name, location, asset_code }) => ({ id, name, location, asset_code }))
+    },
+    async addEquipment(plantId, item) {
+      if (equipment.some((e) => e.plant === plantId && sameMachine(e, item))) return "duplicate"
+      const id = `00000000-0000-4000-8000-${String(equipment.length + 1).padStart(12, "0")}`
+      equipment.push({ id, plant: plantId, ...item })
+      log.push(`equipment ${plantId} ${item.name} ${item.location} ${item.asset_code}`)
+      return null
+    },
+    async updateEquipment(plantId, id, item) {
+      const row = equipment.find((e) => e.id === id && e.plant === plantId)
+      if (!row) return "missing"
+      if (equipment.some((e) => e.id !== id && e.plant === plantId && sameMachine(e, item))) return "duplicate"
+      Object.assign(row, item)
+      log.push(`equipment saved ${id} ${item.asset_code}`)
+      return null
+    },
+    async deleteEquipment(plantId, id) {
+      const index = equipment.findIndex((e) => e.id === id && e.plant === plantId)
+      if (index < 0) return false
+      equipment.splice(index, 1)
+      log.push(`equipment deleted ${id}`)
+      return true
     },
     async joinTechnician(id, name) {
       log.push(`join ${id} ${name}`)
@@ -139,6 +170,7 @@ function fakeDeps(options: { secret?: string | null; now?: number } = {}) {
   }
   return {
     deps,
+    equipment,
     owner,
     plantAdmins,
     log,
@@ -333,7 +365,7 @@ test("plant admin changes are validated and saved for that plant", async () => {
     `override ${TECH_PPI} 2026-12-25 null`,
     `active ${TECH_PPI} false`,
     "join ppi Cy",
-    "equipment ppi Filler 3",
+    "equipment ppi Filler 3 Line 2 null",
   ])
 })
 
@@ -529,4 +561,76 @@ test("after-deploy lockdown removes browser writes to admin tables but leaves te
   assert.ok(!statements.includes("technicians"), "tech sign-up still writes technicians from the browser")
   assert.ok(!/revoke select|revoke all|drop table|select policy/.test(statements), "reading stays public for the board and call form")
   assert.ok(!/select/.test(statements.replace(/drop policy if exists "[^"]+"/g, "")), "no read policy is dropped")
+})
+
+test("plant admins list, add, edit and delete their own equipment, with optional asset codes", async () => {
+  const f = fakeDeps()
+  await f.deps.setPlantPassword("ppi", await hashPassword("ppi-password-1"), 1)
+  const { cookie } = await signInPlant(f, "ppi", "ppi-password-1")
+  const call = async (body: Record<string, unknown>) => {
+    const res = await handleAdminPlant(post("/api/admin/plant", { plantId: "ppi", ...body }, cookie), f.deps)
+    return { status: res.status, data: (await res.json()) as Record<string, unknown> }
+  }
+
+  assert.equal((await call({ action: "addEquipment", name: "  Door  Foamer # 3 ", location: " Finished Goods Man Door NE ", assetCode: "" })).status, 200)
+  assert.equal((await call({ action: "addEquipment", name: "CVP Bag sealer", location: "FC Processing", assetCode: "323.0" })).status, 200)
+  // The same machine twice is refused; the same name somewhere else is fine.
+  assert.equal((await call({ action: "addEquipment", name: "door foamer # 3", location: "finished goods man door ne" })).status, 409)
+  assert.equal((await call({ action: "addEquipment", name: "Door Foamer # 3", location: "Pit Room" })).status, 200)
+  assert.equal((await call({ action: "addEquipment", name: "   ", location: "Pit Room" })).status, 400)
+  assert.equal((await call({ action: "addEquipment", name: "Filler", assetCode: "x".repeat(61) })).status, 400)
+
+  const list = await call({ action: "listEquipment" })
+  assert.equal(list.status, 200)
+  const rows = list.data.equipment as EquipmentRecord[]
+  assert.equal(rows.length, 3, "only this plant's machines")
+  const sealer = rows.find((r) => r.name === "CVP Bag sealer")!
+  assert.equal(sealer.asset_code, "323", "spreadsheet-style 323.0 is saved as 323")
+  assert.deepEqual(rows.find((r) => r.location === "Finished Goods Man Door NE"), {
+    id: rows[0].id,
+    name: "Door Foamer # 3",
+    location: "Finished Goods Man Door NE",
+    asset_code: null,
+  })
+
+  assert.equal((await call({ action: "updateEquipment", equipmentId: sealer.id, name: "CVP Bag sealer", location: "FC Processing", assetCode: "PPI-0323" })).status, 200)
+  assert.equal(f.equipment.find((e) => e.id === sealer.id)!.asset_code, "PPI-0323")
+  assert.equal((await call({ action: "updateEquipment", equipmentId: "not-a-uuid", name: "X" })).status, 404)
+
+  // Another plant's machine cannot be read, changed or deleted from here.
+  assert.equal((await call({ action: "updateEquipment", equipmentId: EQUIP_ACME, name: "Hacked" })).status, 404)
+  assert.equal((await call({ action: "deleteEquipment", equipmentId: EQUIP_ACME })).status, 404)
+  assert.equal(f.equipment.find((e) => e.id === EQUIP_ACME)!.name, "Press 1")
+
+  assert.equal((await call({ action: "deleteEquipment", equipmentId: sealer.id })).status, 200)
+  assert.equal((await call({ action: "deleteEquipment", equipmentId: sealer.id })).status, 404)
+  assert.equal(((await call({ action: "listEquipment" })).data.equipment as unknown[]).length, 2)
+})
+
+test("equipment changes need a plant admin sign-in", async () => {
+  const f = fakeDeps()
+  for (const action of ["listEquipment", "addEquipment", "updateEquipment", "deleteEquipment"]) {
+    const res = await handleAdminPlant(post("/api/admin/plant", { plantId: "ppi", action, name: "X", equipmentId: EQUIP_ACME }), f.deps)
+    assert.equal(res.status, 401, action)
+  }
+  await f.deps.setPlantPassword("acme", await hashPassword("acme-password-1"), 1)
+  const { cookie } = await signInPlant(f, "acme", "acme-password-1")
+  const res = await handleAdminPlant(post("/api/admin/plant", { plantId: "ppi", action: "listEquipment" }, cookie), f.deps)
+  assert.equal(res.status, 403, "acme's admin cannot see ppi's equipment")
+  assert.equal(f.equipment.length, 1)
+})
+
+test("asset code migration: adds columns and duplicate guard, keeps browser access read-only", () => {
+  const sql = read("supabase/migrations/20261201120000_equipment_asset_codes.sql")
+  const statements = sql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n")
+    .toLowerCase()
+  assert.match(statements, /alter table public\.equipment add column if not exists asset_code text;/)
+  assert.match(statements, /alter table public\.service_calls add column if not exists asset_code text;/)
+  assert.match(statements, /create unique index if not exists equipment_plant_name_location_asset_key/)
+  assert.match(statements, /on delete set null/)
+  assert.match(statements, /not exists \(select 1 from public\.service_calls s where s\.equipment_id = e\.id\)/, "never deletes a machine a call points to")
+  assert.ok(!/\bgrant\b|create policy|drop policy|disable row level security|truncate|drop table/.test(statements), "no change to who can write")
 })

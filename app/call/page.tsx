@@ -8,6 +8,7 @@ import { LoadingText } from '@/components/loading-text'
 import { useLang } from '@/lib/i18n/use-lang'
 import { PRIORITIES, valueLabel } from '@/lib/i18n'
 import { formatTechAlertText, isDemoPlant } from '@/lib/demo'
+import { cleanAssetCode, missingAssetCodeColumn } from '@/lib/equipment'
 
 type ExistingCall = {
   id?: string | null
@@ -26,7 +27,9 @@ function CallForm() {
   const urlPlant = searchParams.get('plant') || 'QRcall'
   const urlEquip = searchParams.get('equip') || ''
   const urlLoc = searchParams.get('loc') || ''
-  const urlKey = `${urlPlant}|${urlEquip}|${urlLoc}`
+  // Asset code from the QR label (`id`), e.g. PPI's stickers: &id=323.0 -> "323". Read only.
+  const assetCode = cleanAssetCode(searchParams.get('id'))
+  const urlKey = `${urlPlant}|${urlEquip}|${urlLoc}|${assetCode ?? ''}`
   const demo = isDemoPlant(urlPlant)
   const { lang, t } = useLang()
   const [plant, setPlant] = useState(urlPlant)
@@ -165,7 +168,7 @@ function CallForm() {
       }
     }
 
-    const { error } = await supabase.from('service_calls').insert({
+    const call = {
       equipment_name: equip,
       location: loc,
       priority,
@@ -175,7 +178,13 @@ function CallForm() {
       language: lang,
       plant_id: plant,
       submitter_name: submitter,
-    })
+    }
+    const row: Record<string, unknown> = assetCode ? { ...call, asset_code: assetCode } : call
+    let { error } = await supabase.from('service_calls').insert(row)
+    // Never lose a call over the asset code: if the database has no asset_code column yet, save without it.
+    if (error && assetCode && missingAssetCodeColumn(error)) {
+      ;({ error } = await supabase.from('service_calls').insert(call))
+    }
 
     setLoading(false)
     if (!error) {
@@ -201,7 +210,7 @@ function CallForm() {
     const backLoc = devPreview === 'submitted' ? (searchParams.get('loc') || 'Preview location') : loc
     const backHref = devPreview === 'submitted'
       ? `/call?preview=open&plant=${encodeURIComponent(backPlant)}&equip=${encodeURIComponent(backEquip)}&loc=${encodeURIComponent(backLoc)}`
-      : `/call?plant=${backPlant}&equip=${encodeURIComponent(backEquip)}&loc=${encodeURIComponent(backLoc)}`
+      : `/call?plant=${backPlant}&equip=${encodeURIComponent(backEquip)}${assetCode ? `&id=${encodeURIComponent(assetCode)}` : ''}&loc=${encodeURIComponent(backLoc)}`
     const sample = alertText || formatTechAlertText({
       plantId: plant,
       equipmentName: backEquip,
@@ -307,6 +316,11 @@ function CallForm() {
           <label className="block text-sm font-medium">{t('call.location')}</label>
           <input className="w-full border rounded p-2" value={loc} onChange={(e) => setLoc(e.target.value)} />
         </div>
+        {assetCode && (
+          <p className="text-sm text-gray-700">
+            <span className="font-medium">{t('call.assetCode')}</span> {assetCode}
+          </p>
+        )}
         <div>
           <label className="block text-sm font-medium">{t('call.priority')}</label>
           <select className="w-full border rounded p-2" value={priority} onChange={(e) => setPriority(e.target.value)}>

@@ -20,6 +20,7 @@ import {
 import { readCookie } from "./tech-auth"
 import { json } from "./tech-handlers"
 import type { JoinResult } from "./tech-join"
+import { cleanEquipmentInput, type EquipmentInput, type EquipmentRecord } from "./equipment"
 
 export { SETUP_CODE_MS }
 
@@ -89,10 +90,18 @@ export type AdminDeps = {
   replaceSchedules: (plantId: string, rows: AdminSchedule[]) => Promise<void>
   saveOverride: (row: AdminOverride) => Promise<void>
   deleteTechnician: (technicianId: string) => Promise<void>
-  addEquipment: (plantId: string, name: string, location: string | null) => Promise<void>
+  // equipment (rows are always read and changed for one plant)
+  listEquipment: (plantId: string) => Promise<EquipmentRecord[]>
+  /** Returns "duplicate" when the plant already has that name + location + asset code. */
+  addEquipment: (plantId: string, item: EquipmentInput) => Promise<"duplicate" | null>
+  /** Returns "missing" when the id is not this plant's, "duplicate" as above. */
+  updateEquipment: (plantId: string, id: string, item: EquipmentInput) => Promise<"missing" | "duplicate" | null>
+  /** Returns false when the id is not this plant's. */
+  deleteEquipment: (plantId: string, id: string) => Promise<boolean>
   joinTechnician: (plantId: string, name: string, phone: string) => Promise<JoinResult>
 }
 
+const DUPLICATE_EQUIPMENT = "This plant already has that equipment (same name, location and asset code)."
 const PLANT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -465,12 +474,31 @@ export async function handleAdminPlant(request: Request, deps: AdminDeps): Promi
         await deps.deleteTechnician(id)
         return json({ ok: true, message: "Technician deleted" })
       }
+      case "listEquipment": {
+        return json({ ok: true, equipment: await deps.listEquipment(plantId) })
+      }
       case "addEquipment": {
-        const name = str(body.name).trim().slice(0, 120)
-        const location = str(body.location).trim().slice(0, 120)
-        if (!name) return json({ error: "Enter the equipment name." }, 400)
-        await deps.addEquipment(plantId, name, location || null)
+        const item = cleanEquipmentInput(body)
+        if (!item.ok) return json({ error: item.error }, 400)
+        if ((await deps.addEquipment(plantId, item.value)) === "duplicate") return json({ error: DUPLICATE_EQUIPMENT }, 409)
         return json({ ok: true, message: "Equipment added" })
+      }
+      case "updateEquipment": {
+        const id = str(body.equipmentId)
+        if (!UUID_RE.test(id)) return json({ error: "That equipment is not at this plant." }, 404)
+        const item = cleanEquipmentInput(body)
+        if (!item.ok) return json({ error: item.error }, 400)
+        const result = await deps.updateEquipment(plantId, id, item.value)
+        if (result === "missing") return json({ error: "That equipment is not at this plant." }, 404)
+        if (result === "duplicate") return json({ error: DUPLICATE_EQUIPMENT }, 409)
+        return json({ ok: true, message: "Equipment saved" })
+      }
+      case "deleteEquipment": {
+        const id = str(body.equipmentId)
+        if (!UUID_RE.test(id) || !(await deps.deleteEquipment(plantId, id))) {
+          return json({ error: "That equipment is not at this plant." }, 404)
+        }
+        return json({ ok: true, message: "Equipment deleted" })
       }
       default:
         return json({ error: "Unknown action." }, 400)

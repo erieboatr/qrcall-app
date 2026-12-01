@@ -1,5 +1,6 @@
 import { encodeQr, qrPath, QR_QUIET_ZONE } from "./qr"
 import { SITE_URL } from "./site"
+import { cleanAssetCode } from "./equipment"
 
 /**
  * Equipment QR label layouts. No database or Node-only code here, so the
@@ -92,9 +93,15 @@ export const ZEBRA_HINT =
 export const FULL_PAGE_HINT =
   "For the full page: pick your regular printer, paper size Letter, scale 100% (Actual size), margins None. Use the printer setting for your waterproof sheet (often \"Glossy\" or \"Photo paper\")."
 
-/** The web address a machine's QR opens: the call form, filled in for that machine. */
-export function equipmentCallUrl(plantId: string, name: string, location?: string | null): string {
+/**
+ * The web address a machine's QR opens: the call form, filled in for that machine.
+ * The asset code goes in as `id`, the same as PPI's first stickers
+ * (`?plant=ppi&equip=CVP+Bag+sealer&id=323&loc=FC+Processing`).
+ */
+export function equipmentCallUrl(plantId: string, name: string, location?: string | null, assetCode?: string | null): string {
   const params = new URLSearchParams({ plant: plantId, equip: name.trim() })
+  const code = cleanAssetCode(assetCode)
+  if (code) params.set("id", code)
   const loc = (location || "").trim()
   if (loc) params.set("loc", loc)
   return `${SITE_URL}/call?${params.toString()}`
@@ -125,18 +132,24 @@ export type LabelItem = {
   id: string
   name: string
   location: string | null
+  /** Printed as "#<code>" under the location. */
+  assetCode: string | null
   url: string
   qr: LabelQr
 }
 
-export function buildLabelItems(plantId: string, rows: { id: string; name: string | null; location: string | null }[]): LabelItem[] {
+export function buildLabelItems(
+  plantId: string,
+  rows: { id: string; name: string | null; location: string | null; asset_code?: string | null }[]
+): LabelItem[] {
   return rows
     .filter((row) => (row.name || "").trim())
     .map((row) => {
       const name = (row.name as string).trim()
       const location = row.location?.trim() || null
-      const url = equipmentCallUrl(plantId, name, location)
-      return { id: row.id, name, location, url, qr: labelQr(url) }
+      const assetCode = cleanAssetCode(row.asset_code)
+      const url = equipmentCallUrl(plantId, name, location, assetCode)
+      return { id: row.id, name, location, assetCode, url, qr: labelQr(url) }
     })
 }
 
@@ -158,6 +171,7 @@ export const LABEL_CSS = `
 .qr-fmt-letter .qr-label { border: 1.5px solid #000; border-radius: 0.08in; padding: 0.12in; text-align: center; break-inside: avoid; page-break-inside: avoid; display: flex; flex-direction: column; align-items: center; }
 .qr-fmt-letter .qr-name { font-size: 13pt; }
 .qr-fmt-letter .qr-loc { font-size: 10pt; margin: 0.03in 0 0.04in; }
+.qr-fmt-letter .qr-asset { font-size: 10pt; margin: 0 0 0.04in; }
 .qr-fmt-letter .qr-scan { font-size: 10pt; margin-top: 0.04in; }
 
 .qr-page { box-sizing: border-box; overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; background: #fff; }
@@ -166,16 +180,19 @@ export const LABEL_CSS = `
 .qr-fmt-label-3x2 .qr-page { width: 3in; height: 2in; padding: 0.1in 0.1in 0.1in 0.06in; display: flex; align-items: center; gap: 0.06in; }
 .qr-fmt-label-3x2 .qr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.05in; }
 .qr-fmt-label-3x2 .qr-loc { font-size: 9pt; overflow-wrap: anywhere; }
+.qr-fmt-label-3x2 .qr-asset { font-size: 9pt; font-weight: 700; }
 .qr-fmt-label-3x2 .qr-scan { font-size: 9pt; line-height: 1.1; }
 .qr-fmt-label-3x2 .qr-site { font-size: 7pt; }
 
 .qr-fmt-label-4x6 .qr-page { width: 4in; height: 6in; padding: 0.25in; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.08in; }
 .qr-fmt-label-4x6 .qr-loc { font-size: 18pt; overflow-wrap: anywhere; }
+.qr-fmt-label-4x6 .qr-asset { font-size: 16pt; font-weight: 700; }
 .qr-fmt-label-4x6 .qr-scan { font-size: 18pt; }
 .qr-fmt-label-4x6 .qr-site { font-size: 10pt; }
 
 .qr-fmt-full-page .qr-page { width: 8.5in; height: 11in; padding: 0.4in; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.1in; }
 .qr-fmt-full-page .qr-loc { font-size: 24pt; overflow-wrap: anywhere; }
+.qr-fmt-full-page .qr-asset { font-size: 22pt; font-weight: 700; }
 .qr-fmt-full-page .qr-scan { font-size: 28pt; }
 .qr-fmt-full-page .qr-site { font-size: 12pt; }
 `
