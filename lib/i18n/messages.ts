@@ -102,6 +102,8 @@ export const en = {
   'board.arrived': 'Arrived:',
   'board.moreWork': 'More Work:',
   'board.loading': 'Loading board…',
+  'board.refresh': 'Refresh',
+  'board.lastUpdated': 'Last updated: {time}',
 
   // ----- /completed -----
   'completed.title': 'Completed Calls',
@@ -287,6 +289,8 @@ export const es: Record<MessageKey, string> = {
   'board.arrived': 'Llegó:',
   'board.moreWork': 'Más trabajo:',
   'board.loading': 'Cargando tablero…',
+  'board.refresh': 'Actualizar',
+  'board.lastUpdated': 'Última actualización: {time}',
 
   // ----- /completed -----
   'completed.title': 'Llamadas completadas',

@@ -1,17 +1,15 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
-import { createClient } from "@supabase/supabase-js"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { LanguageToggle } from "@/components/language-toggle"
 import { LoadingText } from "@/components/loading-text"
-import { formatDateTime, valueLabel } from "@/lib/i18n"
+import { formatDateTime, valueLabel, type Lang } from "@/lib/i18n"
 import { useLang } from "@/lib/i18n/use-lang"
+import { supabase } from "@/lib/supabase"
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+/** Fallback poll so a dropped iPhone websocket cannot freeze the board. */
+export const BOARD_POLL_MS = 20_000
 
 type Call = {
   id: string
@@ -41,6 +39,15 @@ function technicianName(row: {
   return technicians.name ?? undefined
 }
 
+function formatClock(lang: Lang, date: Date) {
+  return date.toLocaleTimeString(lang === "es" ? "es-US" : "en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: "America/New_York",
+  })
+}
+
 function BoardContent() {
   const searchParams = useSearchParams()
   const { lang, t } = useLang()
@@ -48,15 +55,20 @@ function BoardContent() {
   const [calls, setCalls] = useState<Call[]>([])
   const [onDuty, setOnDuty] = useState<string[]>([])
   const [logoUrl, setLogoUrl] = useState("/logo.png")
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const refreshRef = useRef<() => void>(() => {})
 
   useEffect(() => {
+    let cancelled = false
+    let channel: ReturnType<typeof supabase.channel> | null = null
+
     async function loadLogo() {
       const { data } = await supabase
         .from("plants")
         .select("logo_url")
         .eq("id", plant)
         .maybeSingle()
-      if (data?.logo_url) setLogoUrl(data.logo_url)
+      if (!cancelled && data?.logo_url) setLogoUrl(data.logo_url)
     }
 
     async function loadCalls() {
@@ -71,7 +83,9 @@ function BoardContent() {
       }
 
       const { data } = await query
+      if (cancelled) return
       setCalls(data || [])
+      setLastUpdated(new Date())
     }
 
     async function loadOnDuty() {
@@ -119,28 +133,60 @@ function BoardContent() {
         }
       }
 
-      const allNames = [...new Set([...onDutyFromOverride, ...weeklyNames])]
-      setOnDuty(allNames)
+      if (!cancelled) setOnDuty([...new Set([...onDutyFromOverride, ...weeklyNames])])
     }
 
-    loadLogo()
-    loadCalls()
-    loadOnDuty()
+    function refresh() {
+      void loadCalls()
+      void loadOnDuty()
+    }
 
-    const channel = supabase
-      .channel("board-updates")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "service_calls" },
-        () => {
-          loadCalls()
-          loadOnDuty()
-        }
-      )
-      .subscribe()
+    refreshRef.current = refresh
+
+    function subscribe() {
+      if (channel) {
+        supabase.removeChannel(channel)
+        channel = null
+      }
+      if (cancelled) return
+      channel = supabase
+        .channel(`board-updates-${plant}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "service_calls", filter: `plant_id=eq.${plant}` },
+          () => {
+            if (!cancelled) refresh()
+          }
+        )
+        .subscribe()
+    }
+
+    function onResume() {
+      if (document.visibilityState === "hidden") return
+      refresh()
+      subscribe()
+    }
+
+    void loadLogo()
+    refresh()
+    subscribe()
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "hidden") return
+      refresh()
+    }, BOARD_POLL_MS)
+
+    document.addEventListener("visibilitychange", onResume)
+    window.addEventListener("focus", onResume)
+    window.addEventListener("online", onResume)
 
     return () => {
-      supabase.removeChannel(channel)
+      cancelled = true
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", onResume)
+      window.removeEventListener("focus", onResume)
+      window.removeEventListener("online", onResume)
+      if (channel) supabase.removeChannel(channel)
     }
   }, [plant])
 
@@ -154,19 +200,53 @@ function BoardContent() {
     }
   }
 
+  const homeHref = `/${encodeURIComponent(plant)}`
+  const adminHref = `/${encodeURIComponent(plant)}/admin`
+
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6">
+      <nav className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={homeHref}
+            className="inline-flex min-h-11 items-center rounded-lg bg-white px-4 py-2 text-base font-semibold text-gray-900 hover:bg-gray-200"
+          >
+            {t("common.backToHome")}
+          </a>
+          <a
+            href={adminHref}
+            className="inline-flex min-h-11 items-center rounded-lg border border-gray-500 px-4 py-2 text-base font-semibold text-white hover:bg-gray-800"
+          >
+            {t("plant.admin")}
+          </a>
+        </div>
+        <LanguageToggle className="text-white border-gray-500" />
+      </nav>
+
       <div className="flex items-center justify-between mb-8">
-        <img src={logoUrl} alt={t("common.logoAlt")} className="h-16 object-contain" />
+        <a href={homeHref} className="shrink-0">
+          <img src={logoUrl} alt={t("common.logoAlt")} className="h-16 object-contain" />
+        </a>
         <div className="text-right">
-          <div className="mb-2 flex justify-end">
-            <LanguageToggle className="text-white border-gray-500" />
-          </div>
           <h1 className="text-4xl font-bold">{t("board.title")}</h1>
           <p className="text-xl text-gray-300">{t("board.plant", { plant })}</p>
           <p className="text-lg text-gray-400">
             {t("board.onDuty", { names: onDuty.length > 0 ? onDuty.join(", ") : t("board.nobodyScheduled") })}
           </p>
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
+            {lastUpdated && (
+              <p className="text-sm text-gray-400">
+                {t("board.lastUpdated", { time: formatClock(lang, lastUpdated) })}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => refreshRef.current()}
+              className="inline-flex min-h-11 items-center rounded-lg border border-gray-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800"
+            >
+              {t("board.refresh")}
+            </button>
+          </div>
         </div>
       </div>
 
